@@ -1283,7 +1283,7 @@ export default function App() {
                   <span className={`status ${detail.status}`}>{detail.status}</span>
                   {detail.protected && <span className="status protected">Protected</span>}
                   {session.permissions.includes("recording.manage") && detail.status === "ready" && (
-                    <button type="button" className="text-button" onClick={() => void toggleRecordingProtection(detail)}>
+                    <button type="button" className="secondary compact-action" onClick={() => void toggleRecordingProtection(detail)}>
                       {detail.protected ? "Unprotect" : "Protect"}
                     </button>
                   )}
@@ -1484,7 +1484,7 @@ export default function App() {
               </div>
             </div>
             <div className="table-wrap"><table><thead><tr><th>TIME</th><th>EVENT</th><th>USER</th><th>OUTCOME</th><th>CLIENT</th></tr></thead>
-              <tbody>{filteredAudit.map((event) => <tr key={event.id}><td>{new Date(event.created_at * 1000).toLocaleString()}</td><td>{event.action.replaceAll("_", " ")}</td><td>{event.actor_username || "System / unknown"}</td><td><span className={`outcome-pill ${event.outcome.toLowerCase()}`}>{event.outcome}</span></td><td className="mono">{event.remote_address || "—"}</td></tr>)}</tbody>
+              <tbody>{filteredAudit.map((event) => <tr key={event.id}><td>{new Date(event.created_at * 1000).toLocaleString()}</td><td>{event.action.replaceAll("_", " ")}</td><td>{event.actor_username || "System / unknown"}</td><td><span className={`outcome-pill ${event.outcome.toLowerCase()}`}>{event.outcome.replaceAll("_", " ")}</span></td><td className="mono">{event.remote_address || "—"}</td></tr>)}</tbody>
             </table>{!filteredAudit.length && <div className="empty"><h3>No matching audit events</h3><p>Successful and failed sign-ins matching your filter will appear here.</p></div>}</div>
           </section>
         )}
