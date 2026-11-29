@@ -1,3 +1,11 @@
+## Bounded high-load hardening (2026-11-30; current source)
+
+- Reproduced a real event-loop stall: a delayed password verifier blocked an unrelated health request (new regression test failed before the fix). Login previously performed synchronous Redis, database and Argon2 work in its async route.
+- Moved login rate-limit access and authentication work to AnyIO worker threads. Limited active password checks to two per API worker with immediate HTTP 503 and Retry-After: 2 when full. The slot is released after success/failure. Existing authentication, audit, cookie and shared rate-limiter behavior retained. This cap multiplies with the configured worker count; it is not a cluster-wide concurrency limit.
+- Validation: 55 recording/scaling/resource-guard/multi-recorder tests and 20 product-boundary/capacity-plan tests passed (75 total). New tests cover unrelated-request responsiveness, overload response/recovery and slot release after bad credentials. Python editor tools were unavailable; runtime tests provide the verification evidence.
+- Existing Docker deployment (78e637b, before this new fix) passed a bounded read-only HTTPS smoke: 40 requests with concurrency 4 across health, anonymous session, root and logo; expected statuses all matched, p95 25 ms, maximum 59 ms. This did not measure authenticated traffic, camera streams, disk throughput, retention overlap, GPU inference or sustained capacity.
+- New API fix is saved but NOT redeployed yet: after cache reclaim host free RAM was 5.60 GiB, below the unchanged 6 GiB build guard. Existing healthy Docker deployment remains running. Do not describe the new code as deployed until rebuilt.
+- High-load qualification still requires the actual target hardware, camera count/bitrate, simultaneous operator streams and recording/retention soak measurements. Enterprise profile values are unqualified allocations, not proven capacities; laptop development limits have not been raised.
 ## Docker deployment completed (2026-11-30; supersedes earlier blocked status)
 
 - Released WSL file cache and gracefully closed Settings/Realtek Audio Console; free host RAM reached 6.31 GiB. Build admission checked the unchanged 6 GiB free-memory and 85% CPU/RAM thresholds.

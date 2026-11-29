@@ -47,6 +47,60 @@ def sign_in(client):
     assert response.status_code == 200
 
 
+def test_slow_password_check_does_not_block_other_requests(client, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    import backend.app.main as main
+
+    entered, release = Event(), Event()
+
+    def slow_verify(*_args):
+        entered.set()
+        assert release.wait(5)
+        return False
+
+    monkeypatch.setattr(main, "verify_password", slow_verify)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        login = pool.submit(client.post, "/api/auth/login",
+                            json={"username": "admin", "password": "incorrect"},
+                            headers={"X-VMS-Request": "1"})
+        try:
+            assert entered.wait(2)
+            health = pool.submit(client.get, "/api/health")
+            assert health.result(timeout=2).status_code == 200
+        finally:
+            release.set()
+        assert login.result(timeout=2).status_code == 401
+
+
+def test_login_overload_returns_retry_and_recovers(client):
+    slots = client.app.state.login_slots
+    assert slots.acquire(blocking=False)
+    assert slots.acquire(blocking=False)
+    try:
+        response = client.post("/api/auth/login", json={"username": "admin", "password": "incorrect"},
+                               headers={"X-VMS-Request": "1"})
+        assert response.status_code == 503
+        assert response.headers["Retry-After"] == "2"
+        assert client.get("/api/health").status_code == 200
+    finally:
+        slots.release()
+        slots.release()
+    sign_in(client)
+
+
+def test_login_slot_released_after_failed_credentials(client):
+    response = client.post("/api/auth/login", json={"username": "admin", "password": "incorrect"},
+                           headers={"X-VMS-Request": "1"})
+    assert response.status_code == 401
+    slots = client.app.state.login_slots
+    assert slots.acquire(blocking=False)
+    try:
+        assert slots.acquire(blocking=False)
+        slots.release()
+    finally:
+        slots.release()
+
+
 def test_alert_read_and_acknowledge_are_protected(client):
     from backend.app.models.recordings import alerts
 

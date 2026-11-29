@@ -152,6 +152,7 @@ def create_app(settings=None):
         app.state.metrics_lock = Lock()
         app.state.resource_guard = ResourceGuard(app.state.settings)
         app.state.inference_slot = BoundedSemaphore(1)
+        app.state.login_slots = BoundedSemaphore(2)
         app.state.ai_sample_lock = Lock()
         app.state.ai_sample_times = {}
         app.state.metrics_cache = None
@@ -288,7 +289,7 @@ def create_app(settings=None):
     async def login(request: Request, response: Response):
         address = client_address(request)
         try:
-            allowed = request.app.state.login_limiter.allow(address)
+            allowed = await anyio.to_thread.run_sync(request.app.state.login_limiter.allow, address)
         except RuntimeError:
             raise HTTPException(503, "Sign-in service is temporarily unavailable") from None
         if not allowed:
@@ -306,6 +307,18 @@ def create_app(settings=None):
             raise HTTPException(400, "Invalid login request") from None
         if not isinstance(username, str) or not isinstance(password, str):
             raise HTTPException(400, "Invalid login request")
+        # Argon2 and synchronous database/Redis calls must not block the event loop.
+        # Bound password hashing memory and reject excess work instead of queuing it.
+        if not request.app.state.login_slots.acquire(blocking=False):
+            raise HTTPException(503, "Sign-in is busy. Please retry shortly.",
+                                headers={"Retry-After": "2"})
+        try:
+            return await anyio.to_thread.run_sync(finish_login, request, response,
+                                                username, password, address)
+        finally:
+            request.app.state.login_slots.release()
+
+    def finish_login(request, response, username, password, address):
         user = get_user_by_username(request.app.state.engine, username)
         password_hash = user["password_hash"] if user else request.app.state.dummy_password_hash
         password_matches = verify_password(password, password_hash)
