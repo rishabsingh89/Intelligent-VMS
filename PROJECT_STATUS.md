@@ -1,3 +1,9 @@
+## Login concurrency fix deployed (2026-11-30; supersedes pending deployment)
+
+- Reclaimed WSL file cache and gracefully stopped the existing validation services for build headroom; free RAM reached 6.06 GiB. Kept the 6 GiB build and 85% startup guards unchanged. No database/recording volumes removed or user editor forced closed.
+- Rebuilt only the API image and restarted the existing development-profile validation deployment. Frontend and AI images were not rebuilt. Migration initializer exited successfully; API, nginx, database, Redis, recorder and retention passed health checks; MediaMTX is running.
+- HTTPS /api/version confirms deployed build 16c8f63, including the tested login event-loop/concurrency fix. /api/health returns ok. A post-deployment read-only smoke test completed 40 requests at concurrency 4 with zero unexpected statuses, p95 22 ms and max 51 ms (health, unauthenticated session, root, emblem). Local self-signed TLS trust was bypassed for this check.
+- Existing 75 regression tests passed before deployment. Authenticated user workflows and sustained physical-camera load remain unqualified; this small smoke test is not a production capacity claim.
 ## Bounded high-load hardening (2026-11-30; current source)
 
 - Reproduced a real event-loop stall: a delayed password verifier blocked an unrelated health request (new regression test failed before the fix). Login previously performed synchronous Redis, database and Argon2 work in its async route.
