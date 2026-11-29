@@ -1,3 +1,11 @@
+## Docker deployment completed (2026-11-30; supersedes earlier blocked status)
+
+- Released WSL file cache and gracefully closed Settings/Realtek Audio Console; free host RAM reached 6.31 GiB. Build admission checked the unchanged 6 GiB free-memory and 85% CPU/RAM thresholds.
+- Successfully rebuilt only intelligent-vms-web:0.1.0 and intelligent-vms-api:0.1.0, including the frontend and previously committed PostgreSQL boolean-default fix. Docker TypeScript/Vite build passed. No AI image rebuilt.
+- Updated the existing intelligent-vms-validation deployment with the development resource profile and existing volumes. API, nginx, PostgreSQL, Redis, recorder and retention health checks passed; MediaMTX is running. Migration initialization exited successfully. No volumes removed, synthetic publishers started, or optional AI worker enabled.
+- HTTPS https://localhost:8443/api/health returned status ok; /api/version reports 0.1.0-rc3, build 78e637b. The root document serves the current index-DjRT866Z.js bundle. Bundle and local MP Police emblem return HTTP 200; unauthenticated session returns HTTP 401. Local self-signed TLS checks used curl -k; this does not verify certificate trust.
+- Browser tool unavailable during this deployment (Unsupported dynamic tool namespace); authenticated dashboard and physical-camera checks remain unverified. Health checks are not proof of end-to-end surveillance readiness.
+- Immediate post-deployment host reading: 81.5% RAM used, 2.93 GiB free; build cache was released again. No extra camera workload activated. Databases and recording volumes retained.
 ## Final focused frontend check (2026-11-30)
 
 - Fixed shared busy-state overwrite in camera-directory and alert-review actions. A synchronous in-flight guard now prevents overlapping requests within each panel, controls remain disabled until completion, and AI actions show Updating feedback.
