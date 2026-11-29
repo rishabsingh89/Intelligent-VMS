@@ -1,3 +1,9 @@
+## Final focused frontend check (2026-11-30)
+
+- Fixed shared busy-state overwrite in camera-directory and alert-review actions. A synchronous in-flight guard now prevents overlapping requests within each panel, controls remain disabled until completion, and AI actions show Updating feedback.
+- Linked login error text to username/password inputs using aria-describedby. Consulted official W3C error identification/status-message guidance and OWASP authorization guidance: https://www.w3.org/WAI/WCAG22/Understanding/error-identification and https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html. This is a focused review, not an accessibility/security certification.
+- Current checks: TypeScript and Vite production build passed; both existing sequential-batch tests passed; changed components have no editor diagnostics. These existing tests cover batch processing, not the new panel guard directly. Previous 128 backend/AI tests were not rerun for these frontend-only changes.
+- Runtime verification blocked: native API at port 8000 and preview at port 4173 both refused connections; Docker engine unavailable. Free host RAM 1.94 GiB, below existing build headroom. No Docker rebuild, camera activation or resource-guard override performed. Authenticated UI, real CCTV, sustained recording and HTTPS deployment remain pending. Approved Eyroviz image asset still required.
 ## Requested GitHub publication and Docker update (2026-11-29)
 
 - User authorized GitHub publication of the accumulated frontend changes and PostgreSQL boolean-default fix. Existing validation results are recorded below.
