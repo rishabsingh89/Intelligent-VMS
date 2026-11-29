@@ -86,7 +86,7 @@ function Trend({ values, label, color }: { values: number[]; label: string; colo
   );
 }
 
-export default function SystemMonitor({ compact = false }: { compact?: boolean }) {
+export default function SystemMonitor({ compact = false, storageOnly = false }: { compact?: boolean; storageOnly?: boolean }) {
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [history, setHistory] = useState<Metrics[]>([]);
   const [error, setError] = useState("");
@@ -146,7 +146,7 @@ export default function SystemMonitor({ compact = false }: { compact?: boolean }
     <section className="system-monitor" aria-label="Server system resources">
       <div className="section-title">
         <div>
-          <h2>System resources</h2>
+          <h2>{storageOnly ? "Recording drive capacity" : "System resources"}</h2>
           <p>
             Backend host ·{" "}
             {compact ? "Current resource usage" : "Live samples every 5 seconds"}
@@ -191,7 +191,7 @@ export default function SystemMonitor({ compact = false }: { compact?: boolean }
       )}
 
       <div className="resource-grid">
-        {cards.map((card, index) => (
+        {cards.filter(card => !storageOnly || card.tag === "DISK").map((card, index) => (
           <article
             className={`resource-card ${card.color}`}
             key={card.tag}
@@ -205,7 +205,7 @@ export default function SystemMonitor({ compact = false }: { compact?: boolean }
               {card.value.toFixed(1)}
               <span>%</span>
               <small className={card.value >= (metrics?.resource_policy?.thresholds[0] ?? 75) ? "usage-high" : ""}>
-                {card.value >= (metrics?.resource_policy?.thresholds[0] ?? 75) ? "High usage" : "Nominal"}
+                {card.value >= (metrics?.resource_policy?.thresholds[0] ?? 75) ? "High usage" : "Normal"}
               </small>
             </div>
             <div
@@ -226,7 +226,7 @@ export default function SystemMonitor({ compact = false }: { compact?: boolean }
         ))}
       </div>
 
-      {!compact && metrics && (
+      {!compact && !storageOnly && metrics && (
         <>
           <div className="trend-grid">
             <article className="panel trend-panel">

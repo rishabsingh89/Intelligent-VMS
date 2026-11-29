@@ -1,0 +1,4 @@
+﻿# Branding assets
+
+- `mp-police.png`: original 100 x 100 PNG from https://cdn.s3waas.gov.in/s36c8349cc7260ae62e3b1396831a8398f/uploads/2020/05/2020053196.png, linked as "mppolice logo" on https://shivpuri.nic.in/en/shivpuri-police/. Downloaded and visually verified 2026-11-29. No image alteration, recoloring or distortion. Displayed at or below original resolution. Please supply the client-approved vector/high-resolution master for larger displays. Official provenance is verified; client-specific approval is not independently documented.
+- Eyroviz: no original image logo in local frontend assets or the official https://eyroviz.com header/footer (currently HTML text). The client must provide the approved SVG or high-resolution transparent PNG. The "Developed by Eyroviz" credit is provider attribution, not a substitute logo. No fabricated logo is used.

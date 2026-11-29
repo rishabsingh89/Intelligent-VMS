@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
 import type Hls from "hls.js";
 import { api } from "./api";
+import { runSequentialBatch } from "./batch";
 import CommandPalette, { buildCommandItems } from "./components/CommandPalette";
 import Icon from "./components/Icon";
 import LoginPage from "./components/LoginPage";
 import SystemMonitor from "./components/SystemMonitor";
+import { AlertReview, CameraDirectory, CameraReadiness } from "./components/OperationsPanels";
 import type { AccessRole, AuditEvent, Camera, CameraAlert, DetectionResult, Recording, RecordingDetail, Segment, Session, UserAccount } from "./api";
 
 type UserDialog = {
@@ -28,14 +30,7 @@ function size(bytes: number) {
 }
 
 function Brand() {
-  return (
-    <div className="brand">
-      <span className="brand-mark">◈</span>
-      <div>
-        INTELLIGENT<span>VIDEO MANAGEMENT SYSTEM</span>
-      </div>
-    </div>
-  );
+  return <div className="brand"><img className="client-emblem" src="/branding/mp-police.png" alt="MP Police" /><div>MP POLICE<span>Madhya Pradesh Police</span><small>Intelligent VMS</small></div></div>;
 }
 
 function greetingFor(date: Date) {
@@ -239,7 +234,13 @@ function CameraFeed({
             >
               Snapshot
             </button>}
-            <button className="fullscreen-button" title="Fullscreen" onClick={() => void (camera.source_type === "rtsp" ? screen.current : video.current)?.requestFullscreen()}>
+            <button className="fullscreen-button" title={expanded ? "Exit fullscreen" : "Fullscreen"} aria-label={expanded ? "Exit fullscreen" : `Open ${camera.name} fullscreen`} onClick={async () => {
+              try {
+                if (document.fullscreenElement === screen.current) await document.exitFullscreen();
+                else if (screen.current?.requestFullscreen) await screen.current.requestFullscreen();
+                else onSnapshot("Fullscreen is not supported by this browser.");
+              } catch { onSnapshot("Fullscreen could not open. Try again or use a supported browser."); }
+            }}>
               ⛶
             </button>
             {camera.source_type === "rtsp" && streamingMode === "mediamtx" && <button className="webrtc-button" type="button" title="Open low-latency WebRTC view" onClick={() => window.open(`/live-webrtc/${camera.id}`, "_blank", "noopener,noreferrer")}>WebRTC ↗</button>}
@@ -281,7 +282,17 @@ export default function App() {
   const [recordings, setRecordings] = useState<Recording[]>([]);
   const [cameras, setCameras] = useState<Camera[]>([]);
   const [alerts, setAlerts] = useState<CameraAlert[]>([]);
-  const [activePage, setActivePage] = useState<"dashboard" | "system" | "cameras" | "recordings" | "users" | "roles" | "audit">("dashboard");
+  const [alertsError, setAlertsError] = useState(false);
+  const [alertsLoaded, setAlertsLoaded] = useState(false);
+  const [dataLoaded, setDataLoaded] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [refreshError, setRefreshError] = useState("");
+  const [largeControls, setLargeControls] = useState(false);
+  const [nightWall, setNightWall] = useState(true);
+  const [recordingFrom, setRecordingFrom] = useState("");
+  const [recordingTo, setRecordingTo] = useState("");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [activePage, setActivePage] = useState<"dashboard" | "system" | "cameras" | "recordings" | "users" | "roles" | "audit" | "management" | "analytics" | "alerts" | "storage" | "settings">("dashboard");
   const [clock, setClock] = useState(new Date());
   const [cameraSearch, setCameraSearch] = useState("");
   const [cameraFilter, setCameraFilter] = useState("all");
@@ -366,10 +377,33 @@ export default function App() {
   }, [cameraSearch, cameraFilter, cameraLocationFilter, camerasPerPage]);
 
   useEffect(() => {
+    if (!session) return;
+    const required: Record<string, string> = { dashboard: "camera.read", cameras: "camera.read", management: "camera.read", analytics: "camera.read", recordings: "recording.read", alerts: "alerts.read", system: "health.read", storage: "health.read", users: "user.read", roles: "role.read", audit: "audit.read" };
+    if (required[activePage] && !session.permissions.includes(required[activePage])) setActivePage("settings");
+  }, [session, activePage]);
+
+  useEffect(() => {
+    if (session) return;
+    setRefreshError("");
+    setUserDialog(null);
+    setAddCameraDialog(false);
+    setRtspDialog(false);
+    setRtspUrl("");
+    setRtspPreviewUrl("");
+    setCommandOpen(false);
+    setSelectedId(null);
+    setShowPassword(false);
+  }, [session]);
+
+  useEffect(() => {
     const expired = () => {
       setSession(null);
       setRecordings([]);
       setCameras([]);
+      setAlerts([]);
+      setAlertsLoaded(false);
+      setDataLoaded(false);
+      setLastUpdated(null);
       setDetail(null);
       setSegment(null);
     };
@@ -393,20 +427,24 @@ export default function App() {
         if (recordingCameraFilter !== "all") videoParams.set("camera_id", recordingCameraFilter);
         if (search.trim()) videoParams.set("q", search.trim());
         const [items, cameraItems] = await Promise.all([
-          api<Recording[]>(`/videos?${videoParams.toString()}`, { signal: controller.signal }),
-          api<Camera[]>("/cameras?limit=500", { signal: controller.signal }),
+          session?.permissions.includes("recording.read") ? api<Recording[]>(`/videos?${videoParams.toString()}`, { signal: controller.signal }) : Promise.resolve([] as Recording[]),
+          session?.permissions.includes("camera.read") ? api<Camera[]>("/cameras?limit=500", { signal: controller.signal }) : Promise.resolve([] as Camera[]),
         ]);
+        if (controller.signal.aborted) return;
         setRecordings(items);
         setCameras(cameraItems);
+        setDataLoaded(true);
+        setLastUpdated(new Date());
+        setRefreshError("");
         if (selectedId) {
           const item = await api<RecordingDetail>(`/videos/${selectedId}`, {
             signal: controller.signal,
           });
-          setDetail(item);
+          if (!controller.signal.aborted) setDetail(item);
         }
       } catch (reason) {
         if (!controller.signal.aborted)
-          setError(
+          setRefreshError(
             reason instanceof Error
               ? reason.message
               : "Could not refresh recordings",
@@ -429,9 +467,9 @@ export default function App() {
     async function refreshAlerts() {
       try {
         const items = await api<CameraAlert[]>("/alerts?limit=50");
-        if (!cancelled) setAlerts(items);
+        if (!cancelled) { setAlerts(items); setAlertsError(false); setAlertsLoaded(true); }
       } catch {
-        if (!cancelled) setAlerts([]);
+        if (!cancelled) { setAlerts([]); setAlertsError(true); }
       }
     }
     void refreshAlerts();
@@ -442,7 +480,7 @@ export default function App() {
   async function acknowledgeAlert(alertId: string) {
     try {
       await api(`/alerts/${alertId}/acknowledge`, { method: "POST" });
-      setAlerts((items) => items.filter((item) => item.id !== alertId));
+      setAlerts((items) => items.map((item) => item.id === alertId ? { ...item, acknowledged_at: Date.now() / 1000 } : item));
     } catch {
       pushToast("Could not acknowledge alert");
     }
@@ -457,16 +495,18 @@ export default function App() {
         if (activePage === "users" && activeSession.permissions.includes("user.read")) {
           const [accounts, roles] = await Promise.all([
             api<UserAccount[]>("/users"),
-            api<AccessRole[]>("/roles"),
+            activeSession.permissions.includes("role.read") ? api<AccessRole[]>("/roles") : Promise.resolve([] as AccessRole[]),
           ]);
           if (!cancelled) {
             setUserAccounts(accounts);
             setAccessRoles(roles);
           }
         } else if (activePage === "roles" && activeSession.permissions.includes("role.read")) {
-          setAccessRoles(await api<AccessRole[]>("/roles"));
+          const roles = await api<AccessRole[]>("/roles");
+          if (!cancelled) setAccessRoles(roles);
         } else if (activePage === "audit" && activeSession.permissions.includes("audit.read")) {
-          setAuditEvents(await api<AuditEvent[]>("/audit-logs?limit=200"));
+          const events = await api<AuditEvent[]>("/audit-logs?limit=200");
+          if (!cancelled) setAuditEvents(events);
         }
       } catch (reason) {
         if (!cancelled) setError(reason instanceof Error ? reason.message : "Could not load administration data");
@@ -487,9 +527,12 @@ export default function App() {
         body: JSON.stringify({ username, password }),
       });
       setSession(await api<Session>("/auth/session"));
+      setActivePage("dashboard");
       setPassword("");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Sign-in failed");
+        setError(reason instanceof TypeError || reason instanceof SyntaxError
+          ? "Unable to reach the sign-in service. Check your connection and try again."
+          : reason instanceof Error ? reason.message : "Sign-in failed. Please try again.");
     } finally {
       setSigningIn(false);
     }
@@ -506,6 +549,12 @@ export default function App() {
       setCameras([]);
       setUserAccounts([]);
       setAuditEvents([]);
+        setAlerts([]);
+        setAlertsLoaded(false);
+        setAlertsError(false);
+        setDataLoaded(false);
+        setLastUpdated(null);
+        setActivePage("dashboard");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Sign-out failed");
     }
@@ -614,10 +663,10 @@ export default function App() {
         : item));
       pushToast(
         action === "start"
-          ? `${camera.name} feed started`
+          ? `${camera.name}: start requested. Check connection status.`
           : action === "stop"
             ? `${camera.name} feed stopped`
-            : `${camera.name} feed restarted`,
+            : `${camera.name}: restart requested. Check connection status.`,
       );
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Camera control failed");
@@ -644,22 +693,21 @@ export default function App() {
       action === "start" ? cam.status === "stopped" : cam.status === "running",
     );
     if (!targets.length) {
-      pushToast(action === "start" ? "All camera feeds are already live." : "All camera feeds are already stopped.");
+      pushToast(action === "start" ? "All cameras are already enabled. Check connection status for live coverage." : "All camera feeds are already stopped.");
       return;
     }
     setBatchBusy(true);
     setError("");
     try {
-      const updated = await Promise.all(
-        targets.map((cam) => api<Camera>(`/cameras/${cam.id}/${action}`, { method: "POST" })),
-      );
+      const { succeeded: updated, failed } = await runSequentialBatch(targets, cam => api<Camera>(`/cameras/${cam.id}/${action}`, { method: "POST" }));
       const map = new Map(updated.map((cam) => [cam.id, cam]));
       setCameras((current) => current.map((item) => map.get(item.id) ?? item));
       pushToast(
         action === "start"
-          ? `Started ${updated.length} camera feed${updated.length > 1 ? "s" : ""}`
+          ? `Start accepted for ${updated.length} cameras. Check connection status.`
           : `Stopped ${updated.length} camera feed${updated.length > 1 ? "s" : ""}`,
       );
+      if (failed.length) setError(`${failed.length} camera commands failed. ${failed.slice(0, 3).map(({ item, message }) => `${item.name}: ${message}`).join("; ")}`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Batch camera update failed");
     } finally {
@@ -717,6 +765,8 @@ export default function App() {
     );
 
   const filtered = recordings.filter((item) => {
+    if (recordingFrom && item.created_at * 1000 < new Date(recordingFrom).getTime()) return false;
+    if (recordingTo && item.created_at * 1000 > new Date(recordingTo).getTime()) return false;
     const matchesSearch = item.filename.toLowerCase().includes(search.toLowerCase());
     if (!matchesSearch) return false;
     if (recordingFilter === "all") return true;
@@ -744,8 +794,13 @@ export default function App() {
     return event.outcome.toLowerCase() !== "success";
   });
   const pageTitle = {
-    dashboard: "Your surveillance workspace",
-    system: "System health",
+    management: "Camera management",
+    analytics: "AI analytics",
+    alerts: "Alerts & events",
+    storage: "Recording storage",
+    settings: "Workspace settings",
+    dashboard: "Control room overview",
+    system: "System & storage health",
     cameras: "Live camera monitor",
     recordings: "Recording playback",
     users: "User management",
@@ -754,7 +809,7 @@ export default function App() {
   }[activePage];
   const visibleCameras = cameras.filter((camera) =>
     `${camera.name} ${camera.location} ${camera.id}`.toLowerCase().includes(cameraSearch.toLowerCase()) &&
-    (cameraFilter === "all" || camera.status === cameraFilter) &&
+    (cameraFilter === "all" || camera.status === cameraFilter || (cameraFilter === "online" && camera.status === "running" && camera.connection_status === "online") || (cameraFilter === "offline" && camera.status === "running" && camera.connection_status === "offline")) &&
     (cameraLocationFilter === "all" || camera.location === cameraLocationFilter),
   );
   const totalCameraPages = Math.max(1, Math.ceil(visibleCameras.length / camerasPerPage));
@@ -762,14 +817,30 @@ export default function App() {
   const pagedCameras = visibleCameras.slice(safeCameraPage * camerasPerPage, (safeCameraPage + 1) * camerasPerPage);
   const navigation = [
     { id: "dashboard" as const, label: "Overview", permission: "camera.read" },
-    { id: "cameras" as const, label: "Live view", permission: "camera.read" },
-    { id: "recordings" as const, label: "Playback library", permission: "recording.read" },
+    { id: "cameras" as const, label: "Live cameras", permission: "camera.read" },
+    { id: "recordings" as const, label: "Recordings", permission: "recording.read" },
+    { id: "alerts" as const, label: "Alerts & events", permission: "alerts.read" },
+    { id: "analytics" as const, label: "AI analytics", permission: "camera.read" },
+    { id: "management" as const, label: "Camera management", permission: "camera.read" },
+    { id: "storage" as const, label: "Storage", permission: "health.read" },
     { id: "system" as const, label: "System health", permission: "health.read" },
     { id: "users" as const, label: "Users", permission: "user.read" },
     { id: "roles" as const, label: "Roles & permissions", permission: "role.read" },
     { id: "audit" as const, label: "Audit logs", permission: "audit.read" },
+    { id: "settings" as const, label: "Workspace settings", permission: "" },
   ];
-  const permittedNavigation = navigation.filter((item) => session.permissions.includes(item.permission));
+  const permittedNavigation = navigation.filter((item) => !item.permission || session.permissions.includes(item.permission));
+  const navigationGroups = [
+    { id: "dashboard", label: "Overview", pages: ["dashboard"] },
+    { id: "cameras", label: "Cameras", pages: ["cameras", "management"] },
+    { id: "recordings", label: "Recordings", pages: ["recordings"] },
+    { id: "alerts", label: "Alerts & AI", pages: ["alerts", "analytics"] },
+    { id: "system", label: "System & storage", pages: ["system", "storage"] },
+    { id: "users", label: "Users & access", pages: ["users", "roles", "audit"] },
+    { id: "settings", label: "Settings", pages: ["settings"] },
+  ].map(group => ({ ...group, items: group.pages.flatMap(id => permittedNavigation.filter(item => item.id === id)) })).filter(group => group.items.length);
+  const activeGroup = navigationGroups.find(group => group.pages.includes(activePage));
+  const openCamera = (camera: Camera) => { setCameraSearch(camera.name); setCameraFilter("all"); setCameraLocationFilter("all"); setActivePage("cameras"); };
   const commandItems = buildCommandItems({
     pages: permittedNavigation,
     cameras,
@@ -788,16 +859,17 @@ export default function App() {
   });
 
   return (
-    <div className="workspace">
+    <div className={`workspace${sidebarCollapsed ? " sidebar-collapsed" : ""}${largeControls ? " large-controls" : ""}${nightWall ? " night-wall" : ""}`}>
+      <a className="skip-navigation" href="#workspace-content">Skip to main content</a>
       <aside className="sidebar">
         <Brand />
-        <div className="sidebar-label">WORKSPACE</div>
+        <div className="sidebar-label">CONTROL ROOM</div>
         <nav className="sidebar-nav" aria-label="Main navigation">
-          {navigation.filter((item) => session.permissions.includes(item.permission)).map((item) => <button key={item.id} aria-current={activePage === item.id ? "page" : undefined} className={activePage === item.id ? "nav-active" : "nav-link"} onClick={() => setActivePage(item.id)}><Icon name={item.id} />{item.label}{item.id === "cameras" && <small className="nav-count">{cameras.length}</small>}</button>)}
+          {navigationGroups.map(group => <button key={group.id} title={group.label} aria-label={group.label} aria-current={activeGroup?.id === group.id ? "page" : undefined} className={`${activeGroup?.id === group.id ? "nav-active" : "nav-link"}${group.id === "system" ? " nav-section-start" : ""}`} onClick={() => { if (activeGroup?.id !== group.id) setActivePage(group.items[0].id); }}><Icon name={group.id} /><span className="nav-text">{group.label}</span>{group.id === "alerts" && session.permissions.includes("alerts.read") && alertsLoaded && !alertsError && <small className="nav-count">{alerts.filter(a => !a.acknowledged_at).length}</small>}</button>)}
         </nav>
         <div className="sidebar-note">
-          <Icon name="roles" /> Private workspace
-          <p>Local footage. Controlled access.</p>
+          <small>DEVELOPED BY</small><strong className="provider-name">Eyroviz</strong>
+          <p>Technology provider</p>
         </div>
         <div className="operator">
           <span className="avatar">{session.full_name.slice(0, 2).toUpperCase()}</span>
@@ -816,8 +888,8 @@ export default function App() {
       <main className="main">
         <header>
           <span>
-            Intelligent-VMS <span className="slash">/</span>{" "}
-            <strong>{navigation.find((item) => item.id === activePage)?.label}</strong>
+            <button type="button" className="sidebar-toggle" onClick={() => setSidebarCollapsed(!sidebarCollapsed)} aria-label={sidebarCollapsed ? "Expand navigation" : "Collapse navigation"} aria-expanded={!sidebarCollapsed} title={sidebarCollapsed ? "Expand navigation" : "Collapse navigation"}>&#9776;</button> MP Police <span className="slash">/</span>{" "}
+            <strong>{activeGroup?.label}</strong>
           </span>
           <div className="header-tools">
             <button
@@ -830,19 +902,20 @@ export default function App() {
               <kbd className="command-kbd">Ctrl K</kbd>
             </button>
             <time dateTime={clock.toISOString()}>{clock.toLocaleDateString(undefined, { day: "numeric", month: "short" })}<strong>{clock.toLocaleTimeString()}</strong></time>
-            <span className="private-label"><i className="private-label-dot" aria-hidden="true" />Local workspace</span>
+            <span className="private-label"><i className="private-label-dot" aria-hidden="true" />Authorized access</span>
           </div>
         </header>
-        <div className="page-stage" key={activePage}>
+        <div className="page-stage" id="workspace-content" tabIndex={-1} key={activePage}>
+        {activeGroup && activeGroup.items.length > 1 && <nav className="section-navigation" aria-label={`${activeGroup.label} sections`}>{activeGroup.items.map(item => <button key={item.id} type="button" aria-current={activePage === item.id ? "page" : undefined} onClick={() => setActivePage(item.id)}><Icon name={item.id} /><span>{item.label}</span></button>)}</nav>}
         <div className="page-heading">
           <div>
             <div className="eyebrow">{activePage === "dashboard" ? "HOME" : activePage === "system" ? "SYSTEM HEALTH" : activePage === "cameras" ? "LIVE MONITORING" : activePage === "recordings" ? "VIDEO LIBRARY" : "ADMINISTRATION"}</div>
             <h1>{pageTitle}</h1>
-            <p>{activePage === "dashboard" ? `Welcome back, ${session.full_name}. Everything you need to watch cameras and manage videos.` : activePage === "system" ? "Live CPU, memory, and disk storage on your server." : activePage === "cameras" ? "Watch live cameras, capture snapshots, or add a new feed in seconds." : activePage === "recordings" ? `Review stored camera footage in ${session.segment_seconds / 60}-minute recording segments.` : `Manage team access as ${session.role_name}.`}</p>
+            <p>{activePage === "dashboard" ? `Welcome, ${session.full_name}. Monitor coverage, review events and access recordings.` : activePage === "system" ? "Monitor server performance and resource safety." : activePage === "cameras" ? "Select a camera to inspect its feed. Use fullscreen for a closer view." : activePage === "recordings" ? `Find and review footage in ${session.segment_seconds / 60}-minute recording segments.` : activePage === "management" ? "Manage authorized cameras and check their recording status." : activePage === "analytics" ? "Check camera AI availability and enable supported detection." : activePage === "alerts" ? "Review camera events and acknowledge those you have checked." : activePage === "storage" ? "Keep track of available recording capacity." : activePage === "settings" ? "Adjust your workspace for this control-room session." : `Manage authorized access as ${session.role_name}.`}</p>
           </div>
           <div className="page-heading-actions">
             {activePage === "users" && session.permissions.includes("user.manage") && <button className="primary" onClick={() => openUserDialog("create")}>＋ Add user</button>}
-            {activePage === "cameras" && session.permissions.includes("camera.manage") && <button className="primary" onClick={() => setAddCameraDialog(true)}>＋ Add camera</button>}
+            {(activePage === "cameras" || activePage === "management") && session.permissions.includes("camera.manage") && <button className="primary" onClick={() => setAddCameraDialog(true)}>＋ Add camera</button>}
           </div>
         </div>
         {notice && (
@@ -851,6 +924,7 @@ export default function App() {
             <button type="button" aria-label="Dismiss message" onClick={() => setNotice("")}>×</button>
           </div>
         )}
+        {refreshError && <div className="error" role="alert">{refreshError}. Retrying automatically.{lastUpdated ? ` Displayed camera and recording data was last updated at ${lastUpdated.toLocaleTimeString()}.` : " Camera and recording data is not available yet."}</div>}
         {error && (
           <div className="error dismiss" role="alert">
             <span>{error}</span>
@@ -863,11 +937,13 @@ export default function App() {
           </div>
         )}
         {activePage === "dashboard" && <>
+          <div className="operations-strip"><span><Icon name="dashboard" /> OPERATIONAL OVERVIEW</span><span>{lastUpdated ? `Camera & recording data updated ${lastUpdated.toLocaleTimeString()}` : "Waiting for camera and recording data"}</span></div>
+          {session.permissions.includes("alerts.read") && <div className="alert-summary" role="status"><span>{alertsError ? "Alerts unavailable. Check the server connection; retrying automatically." : !alertsLoaded ? "Loading alert queue…" : `${alerts.filter(alert => !alert.acknowledged_at).length} alerts awaiting review (latest 50 alerts)`}</span><button className="text-button" onClick={() => setActivePage("alerts")}>Review camera alerts →</button></div>}
           <section className="hero-boost-banner" aria-label="Workspace summary">
             <div className="hero-boost-copy">
               <div className="hero-boost-status">
                 <i aria-hidden="true" />
-                PRIVATE WORKSPACE · STATUS BELOW
+                CENTRALIZED SURVEILLANCE &amp; MONITORING
               </div>
               <h2>
                 {greetingFor(clock)}, {session.full_name}
@@ -888,28 +964,34 @@ export default function App() {
               )}
               {session.permissions.includes("health.read") && (
                 <button type="button" className="secondary" onClick={() => setActivePage("system")}>
-                  System telemetry
+                  System health
                 </button>
               )}
             </div>
           </section>
-          <div className="overview-summary">
+          <div className={`overview-summary${!dataLoaded ? " data-pending" : ""}`} aria-busy={!dataLoaded}>
             <button className="overview-tile blue" style={{ "--stagger": 0 } as CSSProperties} onClick={() => setActivePage("cameras")}><Icon name="cameras" /><span>Total cameras</span><strong>{cameras.length.toString().padStart(2, "0")}</strong><small>View all cameras <b>↗</b></small></button>
-            <button className="overview-tile mint" style={{ "--stagger": 1 } as CSSProperties} onClick={() => { setCameraFilter("running"); setActivePage("cameras"); }}><Icon name="dashboard" /><span>Requested to run</span><strong>{cameras.filter((camera) => camera.status === "running").length.toString().padStart(2, "0")}</strong><small>Open live view <b>↗</b></small></button>
-            <button className="overview-tile violet" style={{ "--stagger": 2 } as CSSProperties} onClick={() => setActivePage("recordings")}><Icon name="recordings" /><span>Saved videos</span><strong>{recordings.length.toString().padStart(2, "0")}</strong><small>{ready} ready to watch <b>↗</b></small></button>
+            <button className="overview-tile mint" style={{ "--stagger": 1 } as CSSProperties} onClick={() => { setCameraFilter("online"); setActivePage("cameras"); }}><Icon name="dashboard" /><span>Cameras online</span><strong>{cameras.filter((camera) => camera.status === "running" && camera.connection_status === "online").length.toString().padStart(2, "0")}</strong><small>Open live view <b>↗</b></small></button>
+            <button className="overview-tile violet" style={{ "--stagger": 2 } as CSSProperties} onClick={() => setActivePage("recordings")}><Icon name="recordings" /><span>Recordings on this page</span><strong>{recordings.length.toString().padStart(2, "0")}</strong><small>{ready} ready to watch <b>↗</b></small></button>
             <button className="overview-tile amber" style={{ "--stagger": 3 } as CSSProperties} onClick={() => setActivePage("recordings")}><Icon name="system" /><span>Processing now</span><strong>{processing.toString().padStart(2, "0")}</strong><small>Preparing playback <b>↗</b></small></button>
           </div>
+          {!dataLoaded && <div className="operator-guidance" role="status">{error ? "Camera and recording data unavailable. Counts cannot be confirmed." : "Loading registered cameras and recordings…"}</div>}
+          {dataLoaded && session.permissions.includes("camera.read") && <CameraReadiness cameras={cameras} onOpen={openCamera} />}
           {session.permissions.includes("health.read") && <SystemMonitor compact />}
           <div className="overview-bottom">
             <section className="panel recent-panel"><div className="section-title"><div><h2>Recording library</h2><p>Files on the current library page</p></div><button className="text-button" onClick={() => setActivePage("recordings")}>View library →</button></div>
               {recordings.slice(0, 4).map((recording) => <button className="recent-recording" key={recording.id} onClick={() => { setActivePage("recordings"); void selectRecording(recording); }}><span className="recent-icon"><Icon name="recordings" /></span><span><strong>{recording.filename}</strong><small>{size(recording.bytes)} · {new Date(recording.created_at * 1000).toLocaleDateString()}</small></span><span className={`status ${recording.status}`}>{recording.status}</span></button>)}
-              {!recordings.length && <div className="empty"><Icon name="recordings" /><h3>Your footage belongs here</h3><p>Completed camera recordings will appear here.</p></div>}
+              {!recordings.length && <div className="empty"><Icon name="recordings" /><h3>No recordings yet</h3><p>Completed camera recordings will appear here.</p></div>}
             </section>
-<section className="workflow-card"><span className="eyebrow">START MONITORING</span><h2>Connect your cameras.</h2><p>Add an authorized network camera, configure its main stream and optional substream, then start monitoring.</p><p>Recording runs independently of this browser. Verify storage and recording health before relying on coverage.</p><button className="secondary" onClick={() => setActivePage("cameras")}>Open camera management</button></section>
+<section className="workflow-card"><span className="eyebrow">OPERATOR DESK</span><h2>Your next action</h2><p>Go directly to the controls you need.</p><div className="operator-shortcuts">{session.permissions.includes("camera.read") && <button onClick={() => setActivePage("management")}><Icon name="management" /><span>Manage cameras<small>Connections and recording status</small></span><b>→</b></button>}{session.permissions.includes("alerts.read") && <button onClick={() => setActivePage("alerts")}><Icon name="alerts" /><span>Review alerts<small>Check and acknowledge events</small></span><b>→</b></button>}{session.permissions.includes("health.read") && <button onClick={() => setActivePage("storage")}><Icon name="storage" /><span>Check storage<small>Recording drive capacity</small></span><b>→</b></button>}</div></section>
           </div>
         </>}
         {activePage === "system" && session.permissions.includes("health.read") && <SystemMonitor />}
-        {activePage === "cameras" && (
+        {activePage === "storage" && session.permissions.includes("health.read") && <><div className="operator-guidance">Recording drive usage includes other files on the same volume. Protected recordings remain controlled through the recording library.</div><SystemMonitor storageOnly /></>}
+        {(activePage === "management" || activePage === "analytics") && session.permissions.includes("camera.read") && (dataLoaded ? <CameraDirectory cameras={cameras} canManage={session.permissions.includes("camera.manage")} onOpen={openCamera} onControl={controlCamera} onAI={toggleCameraAI} analytics={activePage === "analytics"} /> : <div className="empty" role="status">{error ? "Camera data unavailable. Retrying…" : "Loading camera directory…"}</div>)}
+        {activePage === "alerts" && session.permissions.includes("alerts.read") && <AlertReview alerts={alerts} cameras={cameras} error={alertsError} loaded={alertsLoaded} canManage={session.permissions.includes("alerts.manage")} canOpen={session.permissions.includes("camera.read")} onAcknowledge={acknowledgeAlert} onOpen={openCamera} />}
+        {activePage === "settings" && <section className="panel operations-panel settings-panel"><div className="section-title"><div><h2>Operator preferences</h2><p>Display options for this session. Recording and server configuration are unchanged.</p></div><Icon name="settings" /></div><label className="preference-row"><span><strong>Larger operational controls</strong><small>Increase button size and table spacing for easier use.</small></span><input type="checkbox" checked={largeControls} onChange={event => setLargeControls(event.target.checked)} /></label><label className="preference-row"><span><strong>Dark camera wall</strong><small>Reduce surrounding brightness when watching live cameras.</small></span><input type="checkbox" checked={nightWall} onChange={event => setNightWall(event.target.checked)} /></label><div className="settings-facts"><div><span>Signed in as</span><strong>{session.full_name}</strong></div><div><span>Access role</span><strong>{session.role_name}</strong></div><div><span>Recording segment</span><strong>{session.segment_seconds / 60} minutes</strong></div></div><p className="operator-guidance">Advanced network, retention and resource settings are managed by your system administrator.</p></section>}
+        {activePage === "cameras" && session.permissions.includes("camera.read") && (
           <>
             <section className="stats camera-stats" aria-label="Camera statistics">
               <div><span>TOTAL CAMERAS</span><strong>{cameras.length.toString().padStart(2, "0")}</strong><small>Registered cameras</small></div>
@@ -927,14 +1009,14 @@ export default function App() {
               )}
               <div className="camera-toolbar-actions">
                 <div className="pill-group" role="group" aria-label="Filter cameras by status">
-                  {(["all", "running", "stopped"] as const).map((status) => (
+                  {(["all", "online", "offline", "running", "stopped"] as const).map((status) => (
                     <button
                       key={status}
                       type="button"
                       className={`pill-btn ${cameraFilter === status ? "active" : ""}`}
                       onClick={() => setCameraFilter(status)}
                     >
-                      {status === "all" ? `All (${cameras.length})` : status === "running" ? `Running (${runningCamerasCount})` : `Stopped (${cameras.length - runningCamerasCount})`}
+                      {status === "all" ? `All (${cameras.length})` : status === "online" ? `Online (${cameras.filter(c => c.status === "running" && c.connection_status === "online").length})` : status === "offline" ? `Offline (${cameras.filter(c => c.status === "running" && c.connection_status === "offline").length})` : status === "running" ? `Enabled (${runningCamerasCount})` : `Stopped (${cameras.length - runningCamerasCount})`}
                     </button>
                   ))}
                 </div>
@@ -996,7 +1078,7 @@ export default function App() {
             <p className="camera-note">Tip: Use Auto grid or 9/page for smooth viewing. Click any camera’s fullscreen icon to inspect in detail.</p>
           </>
         )}
-        {activePage === "recordings" && (
+        {activePage === "recordings" && session.permissions.includes("recording.read") && (
           <>
         <section className="stats" aria-label="Current page statistics">
           <div>
@@ -1073,6 +1155,12 @@ export default function App() {
                   }}
                 />
               </div>
+            </div>
+            <div className="recording-dates" role="group" aria-label="Filter current recording page by date and time">
+              <label>From (local time)<input type="datetime-local" value={recordingFrom} max={recordingTo || undefined} onChange={event => setRecordingFrom(event.target.value)} /></label>
+              <label>To (local time)<input type="datetime-local" value={recordingTo} min={recordingFrom || undefined} onChange={event => setRecordingTo(event.target.value)} /></label>
+              <button className="secondary" onClick={() => { setRecordingFrom(""); setRecordingTo(""); }} disabled={!recordingFrom && !recordingTo}>Clear dates</button>
+              <small>Filters recording start times on this library page. Use pagination for older recordings.</small>
             </div>
             <div className="table-wrap">
               <table>
@@ -1328,7 +1416,7 @@ export default function App() {
         </footer>
           </>
         )}
-        {activePage === "users" && (
+        {activePage === "users" && session.permissions.includes("user.read") && (
           <section className="admin-panel panel">
             <div className="panel-heading">
               <h2>System accounts <span className="count">{userAccounts.length}</span></h2>
@@ -1358,7 +1446,7 @@ export default function App() {
             <p className="admin-footnote">Passwords are Argon2id hashed. Deactivating an account immediately expires its active sessions.</p>
           </section>
         )}
-        {activePage === "roles" && (
+        {activePage === "roles" && session.permissions.includes("role.read") && (
           <section className="role-grid">
             {accessRoles.map((role) => (
               <article className="panel role-card" key={role.id}>
@@ -1368,7 +1456,7 @@ export default function App() {
             ))}
           </section>
         )}
-        {activePage === "audit" && (
+        {activePage === "audit" && session.permissions.includes("audit.read") && (
           <section className="admin-panel panel">
             <div className="panel-heading">
               <h2>Recent security events <span className="count">{filteredAudit.length}</span></h2>

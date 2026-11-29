@@ -37,5 +37,5 @@ def create_database(url, pool_size=5, max_overflow=5, pool_recycle=1800):
         if "camera_id" not in video_columns:
             connection.execute(text("ALTER TABLE recording_videos ADD COLUMN camera_id VARCHAR(36)"))
         if "protected" not in video_columns:
-            connection.execute(text("ALTER TABLE recording_videos ADD COLUMN protected BOOLEAN DEFAULT 0 NOT NULL"))
+            connection.execute(text("ALTER TABLE recording_videos ADD COLUMN protected BOOLEAN DEFAULT FALSE NOT NULL"))
     return engine

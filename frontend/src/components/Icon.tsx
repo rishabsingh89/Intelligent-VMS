@@ -1,4 +1,9 @@
 const paths: Record<string, string> = {
+  alerts: "M12 3l10 18H2z M12 9v5 M12 17v1",
+  analytics: "M3 3v18h18 M7 16v-5 M12 16V7 M17 16v-8",
+  management: "M3 5h18v14H3z M7 9h4 M7 13h4 M15 9h2 M15 13h2",
+  storage: "M3 4h18v6H3z M3 14h18v6H3z M7 7h1 M7 17h1",
+  settings: "M4 7h16 M4 17h16 M9 4v6 M15 14v6",
   dashboard: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   cameras: "M3 6h12v12H3z M15 10l6-4v12l-6-4",
   recordings: "M4 3h16v18H4z M9 8l7 4-7 4z",
