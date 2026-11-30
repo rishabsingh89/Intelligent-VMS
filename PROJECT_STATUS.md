@@ -1,3 +1,9 @@
+## Swagger /docs repair (2026-11-30)
+
+- Decoupled API documentation from internal simulated-camera tooling. Native uvicorn defaults to Swagger enabled; managed production defaults off, configurable with VMS_ENABLE_DOCS. The local validation Compose API explicitly enables it. No simulation routes or camera-network restrictions are relaxed.
+- Added exact nginx routes for /docs and /openapi.json, plus /docs/ redirect; these previously fell through to the SPA. Swagger adds X-VMS-Request to Try it out requests; login now describes its JSON username/password body in OpenAPI. Existing sessions and permissions remain required for protected APIs.
+- 44 recording/product-boundary regression tests passed, plus the final focused Swagger/schema test passed after adding login-body documentation. Browser/editor integration tools unavailable; visual verification not completed.
+- Docker deployment attempt blocked because the Docker engine was unavailable (missing dockerDesktopLinuxEngine pipe). This documentation change is NOT yet deployed. Native backend must restart to load it; Swagger JS/CSS use the existing jsDelivr CDN and need network access.
 ## Login concurrency fix deployed (2026-11-30; supersedes pending deployment)
 
 - Reclaimed WSL file cache and gracefully stopped the existing validation services for build headroom; free RAM reached 6.06 GiB. Kept the 6 GiB build and 85% startup guards unchanged. No database/recording volumes removed or user editor forced closed.
