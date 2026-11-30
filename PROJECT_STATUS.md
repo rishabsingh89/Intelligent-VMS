@@ -1,3 +1,9 @@
+## Alert polling reliability fix (2026-11-30)
+
+- Replaced interval-based alert requests with sequential polling: the next read starts ten seconds after the previous one settles. Slow responses cannot overlap or overwrite newer responses within the polling cycle. Cleanup aborts the pending request and prevents future retries.
+- A temporary polling failure now retains the last received alerts instead of replacing them with an empty list. The existing error state still reports that the queue could not be loaded; successful refresh clears it.
+- Four frontend tests passed, including delayed reads, cancellation, retry after failure and batch-control tests. TypeScript and final Vite production build passed (31 modules). Editor diagnostic tool unavailable; compiler validation succeeded. No backend code changed in this pass.
+- Docker engine remains unavailable; this fix and the previous Swagger changes are saved in source but not deployed. This targeted check does not establish that every frontend/backend workflow is bug-free or that sustained high-load camera operation has been qualified.
 ## Swagger /docs repair (2026-11-30)
 
 - Decoupled API documentation from internal simulated-camera tooling. Native uvicorn defaults to Swagger enabled; managed production defaults off, configurable with VMS_ENABLE_DOCS. The local validation Compose API explicitly enables it. No simulation routes or camera-network restrictions are relaxed.

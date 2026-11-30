@@ -8,6 +8,7 @@ import Icon from "./components/Icon";
 import LoginPage from "./components/LoginPage";
 import SystemMonitor from "./components/SystemMonitor";
 import { AlertReview, CameraDirectory, CameraReadiness } from "./components/OperationsPanels";
+import { startPolling } from "./poll";
 import type { AccessRole, AuditEvent, Camera, CameraAlert, DetectionResult, Recording, RecordingDetail, Segment, Session, UserAccount } from "./api";
 
 type UserDialog = {
@@ -463,18 +464,10 @@ export default function App() {
 
   useEffect(() => {
     if (!session?.permissions.includes("alerts.read")) return;
-    let cancelled = false;
-    async function refreshAlerts() {
-      try {
-        const items = await api<CameraAlert[]>("/alerts?limit=50");
-        if (!cancelled) { setAlerts(items); setAlertsError(false); setAlertsLoaded(true); }
-      } catch {
-        if (!cancelled) { setAlerts([]); setAlertsError(true); }
-      }
-    }
-    void refreshAlerts();
-    const timer = window.setInterval(() => void refreshAlerts(), 10000);
-    return () => { cancelled = true; window.clearInterval(timer); };
+    return startPolling(async (signal) => {
+      const items = await api<CameraAlert[]>("/alerts?limit=50", { signal });
+      if (!signal.aborted) { setAlerts(items); setAlertsError(false); setAlertsLoaded(true); }
+    }, 10000, () => setAlertsError(true));
   }, [session]);
 
   async function acknowledgeAlert(alertId: string) {
