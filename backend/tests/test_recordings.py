@@ -47,6 +47,22 @@ def sign_in(client):
     assert response.status_code == 200
 
 
+def test_docs_can_be_enabled_without_simulation_routes(settings):
+    settings.update(internal_test_tools=False, docs_enabled=True)
+    with TestClient(create_app(settings)) as connection:
+        page = connection.get("/docs")
+        assert page.status_code == 200
+        assert "X-VMS-Request" in page.text
+        assert "requestInterceptor:" in page.text
+        assert "https://cdn.jsdelivr.net" in page.headers["content-security-policy"]
+        schema = connection.get("/openapi.json").json()
+        assert "/api/auth/login" in schema["paths"]
+        login_body = schema["paths"]["/api/auth/login"]["post"]["requestBody"]
+        assert login_body["content"]["application/json"]["schema"]["required"] == ["username", "password"]
+        assert "post" not in schema["paths"]["/api/videos"]
+        assert "post" not in schema["paths"]["/api/cameras"]
+
+
 def test_slow_password_check_does_not_block_other_requests(client, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     import backend.app.main as main

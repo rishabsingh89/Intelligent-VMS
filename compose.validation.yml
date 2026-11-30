@@ -1,5 +1,8 @@
 # Internal synthetic validation only. Never include in a customer deployment.
 services:
+  recording-api:
+    environment:
+      VMS_ENABLE_DOCS: 'true'
   validation-db:
     image: postgres:18-alpine
     environment:

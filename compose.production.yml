@@ -12,6 +12,7 @@ x-environment: &environment
   VMS_SESSION_SECRET: ${VMS_SESSION_SECRET:?Set stable random encryption/session secret}
   VMS_SECURE_COOKIE: 'true'
   VMS_SCHEMA_MANAGED: 'true'
+  VMS_ENABLE_DOCS: ${VMS_ENABLE_DOCS:-false}
   VMS_CAMERA_NETWORKS: ${VMS_CAMERA_NETWORKS:?Set approved camera CIDRs}
   RECORDING_STORAGE_PATH: /app/storage/recordings
   RECORDING_SEGMENT_SECONDS: ${RECORDING_SEGMENT_SECONDS:-1800}

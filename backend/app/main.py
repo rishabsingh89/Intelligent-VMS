@@ -15,6 +15,7 @@ import psutil
 from redis import Redis, RedisError
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
+from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from pydantic import BaseModel, Field
@@ -174,9 +175,20 @@ def create_app(settings=None):
             app.state.engine.dispose()
 
     internal_test_tools = bool(settings and settings.get("internal_test_tools", False))
+    docs_enabled = (bool(settings.get("docs_enabled", internal_test_tools)) if settings is not None
+                    else os.getenv("VMS_ENABLE_DOCS", "false" if os.getenv("VMS_SCHEMA_MANAGED", "false").lower() == "true" else "true").lower() == "true")
     app = FastAPI(title="Intelligent-VMS API", lifespan=lifespan, redoc_url=None,
-                  docs_url="/docs" if internal_test_tools else None,
-                  openapi_url="/openapi.json" if internal_test_tools else None)
+                  docs_url=None,
+                  openapi_url="/openapi.json" if docs_enabled else None)
+
+    if docs_enabled:
+        @app.get("/docs", include_in_schema=False)
+        def swagger_docs():
+            page = get_swagger_ui_html(openapi_url="/openapi.json", title="Intelligent-VMS API — Swagger")
+            # Keep the same write protection used by the frontend for Try it out.
+            page.body = page.body.replace(b"presets: [", b'requestInterceptor: (request) => { request.headers["X-VMS-Request"] = "1"; return request; },\n    presets: [')
+            page.headers["content-length"] = str(len(page.body))
+            return page
 
     def validate_camera_source(state, url):
         if not internal_test_tools and not allowed_camera_url(url, state.settings.get("camera_networks", [])):
@@ -285,7 +297,14 @@ def create_app(settings=None):
                 "ai_worker_online": ai_worker_online(state),
             }
 
-    @app.post("/api/auth/login", dependencies=[Depends(require_write_header)])
+    @app.post("/api/auth/login", dependencies=[Depends(require_write_header)], openapi_extra={
+        "requestBody": {"required": True, "content": {"application/json": {"schema": {
+            "type": "object", "required": ["username", "password"], "properties": {
+                "username": {"type": "string"},
+                "password": {"type": "string", "format": "password"},
+            },
+        }}}},
+    })
     async def login(request: Request, response: Response):
         address = client_address(request)
         try:
