@@ -1,3 +1,8 @@
+## Swagger and alert polling deployed (2026-11-30; supersedes pending deployment)
+
+- Background updater completed successfully with unchanged 6 GiB build admission and 85% startup guards. API and web images rebuilt; existing development-profile validation deployment restarted with retained volumes. No AI image rebuilt.
+- Deployment verification reports build 0d545cd and health ok. Swagger HTML contains SwaggerUIBundle; OpenAPI contains /api/auth/login. /docs and /openapi.json return HTTP 200; unauthenticated session remains HTTP 401. Requests used curl -k for local self-signed TLS; browser rendering and certificate trust were not verified.
+- API, nginx, PostgreSQL, Redis, recorder and retention health checks passed; MediaMTX running. Latest alert-polling fix and local Swagger support are now included in the deployed code. Authenticated operator workflows and sustained camera-load qualification remain outstanding.
 ## Alert polling reliability fix (2026-11-30)
 
 - Replaced interval-based alert requests with sequential polling: the next read starts ten seconds after the previous one settles. Slow responses cannot overlap or overwrite newer responses within the polling cycle. Cleanup aborts the pending request and prevents future retries.
