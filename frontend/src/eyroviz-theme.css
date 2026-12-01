@@ -16,12 +16,6 @@
 .police-login .login-identity-footer { flex-wrap:wrap; gap:10px; line-height:1.6; }
 .police-login .login-provider img { width:56px; height:56px; max-height:none; }
 @media(max-width:850px) { .police-login .login-client img { width:62px; height:76px; } .police-login .login-client strong { font-size:18px; } .police-login .login-client { font-size:11px; gap:14px; } .police-login .login-introduction { padding:24px 0 8px; } }
-.page-help { margin:0 0 24px; border:1px solid #c5d5cb; border-radius:8px; background:white; color:#20382c; }
-.page-help summary { padding:14px 18px; min-height:48px; cursor:pointer; color:#235f3e; font-size:14px; font-weight:600; }
-.page-help summary:focus-visible { outline:3px solid #288653; outline-offset:2px; }
-.page-help > div { padding:0 20px 18px; }
-.page-help ol { margin:12px 0 0; padding-left:24px; }
-.page-help li { padding:5px 0; line-height:1.7; font-size:14px; }
 .workspace .pill-btn,.workspace .text-button,.workspace .open-button,.workspace .camera-card-actions button { min-height:44px; padding:10px 14px; }
 .workspace .open-button { width:auto; white-space:nowrap; color:#235f3e; }
 .workspace .camera-toolbar-actions { align-items:center; gap:12px; }
