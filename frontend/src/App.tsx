@@ -6,7 +6,6 @@ import { saveRecording, supportsSavePicker } from "./download";
 import { runSequentialBatch } from "./batch";
 import Icon from "./components/Icon";
 import LoginPage from "./components/LoginPage";
-import PageHelp from "./components/PageHelp";
 import DashboardView from "./components/DashboardView";
 import LiveCamerasView from "./components/LiveCamerasView";
 import SystemMonitor from "./components/SystemMonitor";
@@ -932,7 +931,6 @@ export default function App() {
             </button>
           </div>
         )}
-        <PageHelp page={activePage} />
         {activePage === "dashboard" && (
           <DashboardView
             cameras={cameras}
