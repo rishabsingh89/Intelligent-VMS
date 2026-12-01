@@ -73,8 +73,18 @@ function CameraFeed({
 
   useEffect(() => {
     setStreamError(false);
+    setStreamRetry(0);
     setAiResult(null);
   }, [camera.id, camera.status, camera.playback_revision]);
+
+  useEffect(() => {
+    if (camera.source_type !== "rtsp" || streamingMode !== "mjpeg" || camera.status !== "running" || !streamError) return;
+    const retryTimer = window.setTimeout(() => {
+      setStreamError(false);
+      setStreamRetry((value) => value + 1);
+    }, 3000);
+    return () => window.clearTimeout(retryTimer);
+  }, [camera.id, camera.source_type, camera.status, streamingMode, streamError]);
 
   useEffect(() => {
     if (camera.source_type !== "rtsp" || streamingMode !== "mediamtx" || camera.status !== "running" || !video.current) return;
@@ -199,7 +209,7 @@ function CameraFeed({
     >
       <div className="camera-screen" ref={screen}>
         {camera.status === "running" && camera.source_type === "rtsp" && streamingMode === "mjpeg" ? (
-          <><img ref={streamImage} className="rtsp-stream" src={`/api/cameras/${camera.id}/stream?revision=${camera.playback_revision ?? 0}`} alt={`${camera.name} live feed`} onLoad={() => setStreamError(false)} onError={() => setStreamError(true)} />{feedState !== "online" && <div className="rtsp-connecting">{feedState === "offline" ? "Camera offline · retrying" : "Connecting to camera…"}</div>}</>
+          <><img ref={streamImage} className="rtsp-stream" src={`/api/cameras/${camera.id}/stream?revision=${camera.playback_revision ?? 0}&retry=${streamRetry}`} alt={`${camera.name} live feed`} onLoad={() => setStreamError(false)} onError={() => setStreamError(true)} />{feedState !== "online" && <div className="rtsp-connecting">{feedState === "offline" ? "Camera offline · retrying" : feedState === "error" ? "Preview unavailable · retrying" : "Connecting to camera…"}</div>}</>
         ) : camera.status === "running" && camera.source_type === "rtsp" ? (
           <><video ref={video} className="rtsp-stream" autoPlay muted playsInline onPlaying={() => setStreamError(false)} />{feedState !== "online" && <div className="rtsp-connecting">{feedState === "offline" ? "Camera offline · retrying" : feedState === "reconnecting" ? "Reconnecting to camera…" : feedState === "error" ? "Preview unavailable · retrying" : "Connecting to camera…"}</div>}</>
         ) : (
@@ -434,12 +444,16 @@ export default function App() {
       setSession(null);
       setRecordings([]);
       setCameras([]);
+      setUserAccounts([]);
+      setAuditEvents([]);
       setAlerts([]);
       setAlertsLoaded(false);
+      setAlertsError(false);
       setDataLoaded(false);
       setLastUpdated(null);
       setDetail(null);
       setSegment(null);
+      setActivePage("dashboard");
     };
     window.addEventListener("session-expired", expired);
     api<Session>("/auth/session")
@@ -584,6 +598,18 @@ export default function App() {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Sign-out failed");
     }
+  }
+
+  function closeUserDialog() {
+    setUserDialog(null);
+    setError("");
+  }
+
+  function closeRtspDialog() {
+    setRtspDialog(false);
+    setRtspUrl("");
+    setRtspPreviewUrl("");
+    setError("");
   }
 
   function openUserDialog(mode: UserDialog["mode"], user: UserAccount | null = null) {
@@ -1420,13 +1446,14 @@ export default function App() {
         )}
         </div>
         {userDialog && (
-          <div className="dialog-backdrop" role="presentation" onClick={() => setUserDialog(null)}>
+          <div className="dialog-backdrop" role="presentation" onClick={closeUserDialog}>
             <form className="camera-dialog user-dialog" onSubmit={(event) => void saveUser(event)} onClick={(event) => event.stopPropagation()}>
               <div className="dialog-header-row">
                 <div className="eyebrow">ACCOUNT SECURITY</div>
-                <button type="button" className="dialog-close" aria-label="Close dialog" onClick={() => setUserDialog(null)}>×</button>
+                <button type="button" className="dialog-close" aria-label="Close dialog" onClick={closeUserDialog}>×</button>
               </div>
               <h2>{userDialog.mode === "create" ? "Create user" : userDialog.mode === "edit" ? "Edit user" : "Reset password"}</h2>
+              {error && <div className="error" role="alert">{error}</div>}
               {userDialog.mode !== "password" && <>
                 <label htmlFor="user-full-name">Full name</label>
                 <input id="user-full-name" value={userForm.full_name} onChange={(event) => setUserForm({ ...userForm, full_name: event.target.value })} required maxLength={120} />
@@ -1450,15 +1477,15 @@ export default function App() {
                 <label htmlFor="reset-password">New password (12+ characters)</label>
                 <input id="reset-password" type="password" value={userForm.password} onChange={(event) => setUserForm({ ...userForm, password: event.target.value })} required minLength={12} maxLength={256} autoComplete="new-password" />
               </>}
-              <div className="dialog-actions"><button type="button" className="secondary" onClick={() => setUserDialog(null)}>Cancel</button><button className="primary" disabled={userSaving}>{userSaving ? "Saving…" : "Save changes"}</button></div>
+              <div className="dialog-actions"><button type="button" className="secondary" onClick={closeUserDialog}>Cancel</button><button className="primary" disabled={userSaving}>{userSaving ? "Saving…" : "Save changes"}</button></div>
             </form>
           </div>
         )}
-        {rtspDialog && <div className="dialog-backdrop" role="presentation" onClick={() => { setRtspDialog(false); setRtspUrl(""); setRtspPreviewUrl(""); }}>
+        {rtspDialog && <div className="dialog-backdrop" role="presentation" onClick={closeRtspDialog}>
           <form className="camera-dialog" onSubmit={(event) => { event.preventDefault(); void createRtspCamera(); }} onClick={(event) => event.stopPropagation()}>
             <div className="dialog-header-row">
               <div className="eyebrow">NEW CAMERA</div>
-              <button type="button" className="dialog-close" aria-label="Close dialog" onClick={() => { setRtspDialog(false); setRtspUrl(""); setRtspPreviewUrl(""); }}>×</button>
+              <button type="button" className="dialog-close" aria-label="Close dialog" onClick={closeRtspDialog}>×</button>
             </div>
             <h2>Add New Camera</h2>
             <p>Enter a simple camera name and paste its CCTV stream link (ask technician if needed).</p>
@@ -1467,7 +1494,7 @@ export default function App() {
             <label htmlFor="rtsp-location">Location (optional)</label><input id="rtsp-location" value={cameraLocation} onChange={(event) => setCameraLocation(event.target.value)} placeholder="e.g. Main Building" maxLength={200} />
             <label htmlFor="rtsp-url">Camera Link (RTSP)</label><input id="rtsp-url" type="text" spellCheck={false} value={rtspUrl} onChange={(event) => setRtspUrl(event.target.value)} placeholder="rtsp://user:password@camera-ip:554/stream" required maxLength={2000} autoComplete="off" />
             <label htmlFor="rtsp-preview-url">Low-Data Preview Link (optional)</label><input id="rtsp-preview-url" type="text" spellCheck={false} value={rtspPreviewUrl} onChange={(event) => setRtspPreviewUrl(event.target.value)} placeholder="rtsp://camera-ip:554/substream" maxLength={2000} autoComplete="off" />
-            <div className="dialog-actions"><button type="button" className="secondary" onClick={() => { setRtspDialog(false); setRtspUrl(""); setRtspPreviewUrl(""); }}>Cancel</button><button className="primary" disabled={cameraSaving}>{cameraSaving ? "Saving…" : "Save Camera"}</button></div>
+            <div className="dialog-actions"><button type="button" className="secondary" onClick={closeRtspDialog}>Cancel</button><button className="primary" disabled={cameraSaving}>{cameraSaving ? "Saving…" : "Save Camera"}</button></div>
           </form>
         </div>}
         {toasts.length > 0 && (
