@@ -1,6 +1,10 @@
 .git
 .env
 .env.*
+storage.local.json
+storage.local.json.*.bak
+compose.storage.local.json
+storage-check-*.json
 **/.venv
 **/.venv-*
 **/tests
@@ -10,6 +14,7 @@
 **/__pycache__
 **/.pytest_cache
 storage
+backups
 releases
 docs/release-evidence
 logs

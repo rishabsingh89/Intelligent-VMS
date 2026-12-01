@@ -6,7 +6,11 @@ if (!$Docker -and $env:LOCALAPPDATA) { $Docker = "$env:LOCALAPPDATA/Programs/Doc
 if (!$Docker -or !(Test-Path $Docker)) { throw 'Install/start Docker Desktop (Linux containers) or Docker Engine with Compose first.' }
 $env:PATH = "$(Split-Path $Docker)$([IO.Path]::PathSeparator)$env:PATH"
 function D { & $Docker @args; if ($LASTEXITCODE -ne 0) { throw "Docker command failed (exit $LASTEXITCODE)." } }
-function C { D compose --env-file .env.production -f compose.production.yml -f compose.bundled-db.yml @args }
+function C {
+    . "$Root/storage-common.ps1"
+    $storageArgs = @(Add-VmsStorageArguments $Docker @('compose','--env-file','.env.production','-f','compose.production.yml','-f','compose.bundled-db.yml') $Root)
+    D @storageArgs @args
+}
 function Guard {
     D info --format '{{.OSType}}' | Out-Null
     if ($env:OS -eq 'Windows_NT') {

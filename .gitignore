@@ -19,7 +19,12 @@ build/
 infrastructure/nginx/tls/
 
 # Local video storage
+storage.local.json
+storage.local.json.*.bak
+compose.storage.local.json
+storage-check-*.json
 storage/
+backups/
 *.mp4
 *.mkv
 *.avi

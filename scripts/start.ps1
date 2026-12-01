@@ -22,7 +22,10 @@ if ($env:OS -eq 'Windows_NT') {
     }
 }
 Initialize-VmsDeployment -Validation:$Validation -Profile $Profile -HostMonitor:$HostMonitor -BundledDb:$BundledDb -Ai:$Ai -AiGpu:$AiGpu -Valkey:$Valkey -DistributedRecorders:$DistributedRecorders
-foreach ($image in @('intelligent-vms-api:0.1.0','intelligent-vms-web:0.1.0')) {
+$deploymentModel = (& docker @script:ComposeArgs config --format json) -join "`n" | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Could not inspect deployment images.' }
+$buildImages = @('intelligent-vms-api:0.1.0','intelligent-vms-web:0.1.0') + @($deploymentModel.services.PSObject.Properties | Where-Object {$_.Value.build} | ForEach-Object {$_.Value.image})
+foreach ($image in ($buildImages | Select-Object -Unique)) {
     & docker image inspect $image --format '{{.Id}}' 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) { $Build = $true }
 }

@@ -18,12 +18,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.app.core.config import load_settings
 from backend.app.services.system_metrics import read_system_metrics
+from backend.app.services.storage import recording_storage_status
+from backend.app.services.downloads import recording_download
 from backend.app.services.resource_guard import ResourceGuard
 from backend.app.services.rtsp import admit_rtsp_camera
 from backend.app.services.login_limiter import LoginLimiter
@@ -104,12 +106,32 @@ class UserCreate(BaseModel):
     password: str = Field(min_length=12, max_length=256)
     role_id: str = Field(min_length=1, max_length=40)
 
+    @field_validator("full_name")
+    @classmethod
+    def valid_name(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Full name cannot be empty")
+        return value
+
 
 class UserUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=1, max_length=120)
     email: str | None = Field(default=None, min_length=5, max_length=254)
     role_id: str | None = Field(default=None, min_length=1, max_length=40)
     is_active: bool | None = None
+
+    @field_validator("full_name", "email", "role_id", "is_active")
+    @classmethod
+    def non_null_update(cls, value):
+        # Omitted fields are allowed; explicitly clearing required DB values is not.
+        if value is None:
+            raise ValueError("Updated fields cannot be null")
+        if isinstance(value, str):
+            value = value.strip()
+            if not value:
+                raise ValueError("Updated fields cannot be empty")
+        return value
 
 
 class PasswordReset(BaseModel):
@@ -256,6 +278,14 @@ def create_app(settings=None):
         return {"version": os.getenv("VMS_BUILD_VERSION", "0.1.0-rc3"),
                 "build": os.getenv("VMS_BUILD_SHA", "dev"),
                 "built_at": os.getenv("VMS_BUILD_TIMESTAMP", "")}
+
+    @app.get("/api/storage", dependencies=[Depends(require_permission("storage.read"))])
+    def storage_status(request: Request):
+        return recording_storage_status(request.app.state.settings)
+
+    @app.post("/api/storage/check", dependencies=[Depends(require_permission("settings.manage")), Depends(require_write_header)])
+    def check_storage(request: Request):
+        return recording_storage_status(request.app.state.settings, check_write=True)
 
     def ai_worker_online(state):
         if state.ai_results is None:
@@ -859,6 +889,28 @@ def create_app(settings=None):
             raise HTTPException(503, "AI processing is temporarily unavailable") from None
         finally:
             state.inference_slot.release()
+
+    @app.get("/api/videos/{video_id}/download", dependencies=[Depends(require_permission("recording.read"))])
+    def download_video(video_id: str, request: Request, format: str = "mp4"):
+        with request.app.state.engine.connect() as connection:
+            video = connection.execute(select(videos).where(
+                videos.c.id == video_id, videos.c.status == "ready")).mappings().first()
+            if video is None:
+                raise HTTPException(404, "Ready recording not found")
+            rows = connection.execute(select(segments).where(
+                segments.c.video_id == video_id).order_by(segments.c.number)).mappings().all()
+        name = "recording-" + re.sub(r"[^a-zA-Z0-9_-]", "_", video_id)
+        return recording_download(request.app.state.settings["storage"], rows, name, format)
+
+    @app.get("/api/segments/{segment_id}/download", dependencies=[Depends(require_permission("recording.read"))])
+    def download_segment(segment_id: str, request: Request, format: str = "mp4"):
+        with request.app.state.engine.connect() as connection:
+            row = connection.execute(select(segments).join(videos).where(
+                segments.c.id == segment_id, videos.c.status == "ready")).mappings().first()
+        if row is None:
+            raise HTTPException(404, "Segment not found")
+        name = "clip-" + re.sub(r"[^a-zA-Z0-9_-]", "_", segment_id)
+        return recording_download(request.app.state.settings["storage"], [row], name, format)
 
     @app.get("/api/segments/{segment_id}/content", dependencies=[Depends(require_permission("recording.read"))])
     def content(segment_id: str, request: Request):

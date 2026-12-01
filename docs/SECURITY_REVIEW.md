@@ -2,6 +2,16 @@
 
 **Status: Engineering hardening implemented; full penetration testing, container CVE scan, and clean-install audit remain release gates.**
 
+## Review update (2026-12-02)
+
+Server handoff additionally scans PostgreSQL, Redis and MediaMTX. Patched infrastructure images apply available Alpine updates. PostgreSQL's sole privilege-switch call now uses the distribution's `su-exec`; the old Go-based `gosu` binary is removed. This follows the upstream [su-exec execution model](https://github.com/ncopa/su-exec); fresh initialization and persistent-volume recreation are covered by `scripts/tests/test-postgres-storage.ps1`. Current scan results are recorded separately in the server handoff evidence, without claiming that all vulnerabilities are resolved.
+
+Available OS updates removed two API and four web High/Critical findings. Docker Scout 1.28.0 still reports **99 API findings (4 Critical, 95 High) and one web High finding**. Production security approval remains pending. API findings have no fixed version listed for the current Debian branch; the web musl fix listed by Scout is newer than the package offered by the configured Alpine repository. See [exact image IDs and scan evidence](release-evidence/production-review-2026-12-02.json).
+
+New regression tests cover null/blank account updates, export concurrency through response completion, disconnect cleanup and low temporary-disk rejection. Live HTTPS authentication, secure cookies, protected downloads, logout and revocation passed with an isolated temporary account that was then removed. See [the current test report](TEST_REPORT.md).
+
+Only API and web images were scanned in this run. Remaining findings require remediation or documented applicability review; no blanket exemption was applied.
+
 ## Controls Implemented & Verified
 
 - **Strict Camera Source Allowlist (SSRF Mitigation):** `allowed_camera_url` denies empty CIDRs, DNS hostnames (prevents DNS rebinding), loopback, link-local, multicast, unspecified, and IPv4-mapped IPv6 addresses. Rejected URLs containing credentials are omitted from API errors (`400` / `422`).

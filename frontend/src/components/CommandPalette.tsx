@@ -41,7 +41,7 @@ export function buildCommandItems({
       id: `page-${page.id}`,
       group: "Pages",
       label: page.label,
-      hint: "Go to section",
+      hint: "Open page",
       icon: page.id,
       onSelect: () => onNavigate(page.id),
     });
@@ -72,8 +72,8 @@ export function buildCommandItems({
   list.push({
     id: "action-logout",
     group: "Actions",
-    label: "Sign out of workspace",
-    hint: "End current session",
+    label: "Sign out",
+    hint: "Log out of your account",
     icon: "roles",
     onSelect: onLogout,
   });

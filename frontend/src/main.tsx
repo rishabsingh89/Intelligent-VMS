@@ -13,3 +13,5 @@ createRoot(document.getElementById("root")!).render(
 
 import "./branding.css";
 import "./command-centre.css";
+
+import "./eyroviz-theme.css";

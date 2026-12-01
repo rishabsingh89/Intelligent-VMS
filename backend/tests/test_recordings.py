@@ -310,6 +310,38 @@ def generate_video(path, duration=5.2, fps=10, audio=True):
     return path.read_bytes()
 
 
+def test_saved_recording_downloads(client, settings, tmp_path):
+    assert client.get("/api/videos/missing/download").status_code == 401
+    assert client.get("/api/segments/missing/download").status_code == 401
+    sign_in(client)
+    response = upload(client, generate_video(tmp_path / "download.mp4", duration=4.2))
+    video_id = response.json()["id"]
+    endpoint = f"/api/videos/{video_id}/download"
+    assert client.get(endpoint).status_code == 404
+    engine = client.app.state.engine
+    assert process_job(engine, claim_job(engine), settings)
+    detail = get_video(engine, video_id)
+    assert len(detail["segments"]) > 1
+    for format in ("mp4", "mkv"):
+        result = client.get(endpoint, params={"format": format})
+        assert result.status_code == 200
+        assert "attachment;" in result.headers["content-disposition"]
+        assert f".{format}" in result.headers["content-disposition"]
+        saved = tmp_path / f"export.{format}"
+        saved.write_bytes(result.content)
+        assert probe_video(saved)["duration_seconds"] > 4
+        clip = client.get(f"/api/segments/{detail['segments'][0]['id']}/download",
+                          params={"format": format})
+        assert clip.status_code == 200
+        saved.write_bytes(clip.content)
+        assert 1.5 < probe_video(saved)["duration_seconds"] < 3
+    assert client.get(endpoint, params={"format": "exe"}).status_code == 400
+    with engine.begin() as connection:
+        connection.execute(update(segments).where(segments.c.video_id == video_id).values(
+            relative_path="../outside.mp4"))
+    assert client.get(endpoint).status_code == 404
+
+
 def test_probe_derives_duration_when_container_header_omits_it(monkeypatch):
     video = SimpleNamespace(
         duration=0,

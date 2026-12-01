@@ -5,5 +5,6 @@ RUN npm ci
 COPY frontend/ ./
 RUN npm run build
 FROM nginx:stable-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+RUN apk upgrade --no-cache
 COPY infrastructure/nginx/production.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=frontend /build/dist /usr/share/nginx/html

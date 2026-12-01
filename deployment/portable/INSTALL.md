@@ -18,6 +18,14 @@ Development: 16 GB RAM laptop, adequate free memory below the 85% guard, approxi
 
 Default access is loopback-only. For LAN deployment configure VMS_BIND_ADDRESS, VMS_PUBLIC_HOST, trusted TLS, camera networks and firewall deliberately. Port 8443/TCP and WebRTC 8189/UDP are configurable/exposed as described in Compose. PostgreSQL/Redis are not published to the host. Avoid overlapping control subnet 172.30.85.0/24. Volume names default to intelligent-vms-*; never reuse them for a second installation. Configure unique volume/project names first.
 
+## Select a recording disk or NAS
+
+After importing images and configuring the installation, use `./configure-storage.ps1 -HostPath 'D:/VMSStorage' -CheckOnly` to test an existing server folder. For an already provisioned Docker NFS/SMB/local volume, use `-VolumeName 'vms-recordings-nas'` instead. Mount disks/shares persistently before starting VMS and grant the recorder UID 10001 write access. Direct cloud bucket URLs are not supported.
+
+For a fresh installation, run the same command with `-DataReady` instead of `-CheckOnly`, then start. For an existing installation, first stop VMS, back up the database/configuration and copy the complete old storage contents into the destination, preserving the `recordings` directory and permissions. Then apply with `-DataReady` and restart. The helper refuses running deployments and does not copy/delete recordings. Keep the old storage until playback verification succeeds. Disk Storage in the website provides generated commands and an active storage write/read test for super administrators.
+
+Start/stop/status/backup/restore scripts honor the saved `storage.local.json` automatically. Configure the new destination before restoring a backup. One storage root is active; combine multiple disks through RAID/LVM or the NAS pool. Do not place NAS credentials in the path field. Host mount availability and throughput must be validated on the recipient server.
+
 ## Optional private data transfer (not in this package)
 
 On a portable installation run `./backup.ps1 -Destination D:/private-vms-backup`. It stops all application writers, exports PostgreSQL in binary custom format and archives the recording volume. It also copies private environment settings for the encryption key. **This backup is confidential and unencrypted**: use encrypted removable storage and restrict access. It is never added to the default distribution. Source services stay stopped until `./start.ps1` is run. Allow sufficient backup disk space and a maintenance window.

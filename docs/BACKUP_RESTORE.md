@@ -22,6 +22,10 @@ This creates a timestamped backup in `backups/` containing:
 - `tls/` — TLS certificates
 - `backup-manifest.json` — backup metadata
 
+This helper backs up the database and private configuration only; it does not archive recording files. Stop recording/retention writers and separately copy the **active** storage destination for a consistent full backup. Custom storage may be a host folder or external volume rather than the default named volume; inspect the running API's `/app/storage` mount. Preserve `storage.local.json` as server-specific configuration. Portable installations include a separate `backup.ps1` that archives both the bundled database and active recording storage.
+
+Backups are private and excluded from Git and Docker build contexts. The helper restricts directory access, writes SQL through PostgreSQL files (avoiding Windows shell encoding conversion), and validates every manifest checksum before restore. A missing database dump is a failure, not a successful partial backup.
+
 ## Manual PostgreSQL Backup
 
 ```bash

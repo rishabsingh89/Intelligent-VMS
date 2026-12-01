@@ -1,4 +1,4 @@
-﻿/* MP Police operational theme. Original emblems are displayed without filters. */
+﻿/* Eyroviz operational theme. Original emblems are displayed without filters. */
 :root { --ws-mint:#24548a; --ws-cyan:#24548a; font-family:"Segoe UI",Arial,sans-serif; }
 body { background:#f3f6fa; }
 .workspace::before,.hero-boost-banner::after { display:none; }

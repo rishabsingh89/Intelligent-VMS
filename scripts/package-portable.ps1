@@ -14,8 +14,8 @@ $out = (Resolve-Path $Destination).Path
 $mapping = [ordered]@{
     'intelligent-vms-api:0.1.0'='intelligent-vms-portable/api:0.1.0-rc3'
     'intelligent-vms-web:0.1.0'='intelligent-vms-portable/web:0.1.0-rc3'
-    'postgres:18-alpine'='intelligent-vms-portable/postgres:18'
-    'redis:7-alpine'='intelligent-vms-portable/redis:7'
+    'intelligent-vms-postgres:18'='intelligent-vms-portable/postgres:18'
+    'intelligent-vms-redis:7'='intelligent-vms-portable/redis:7'
     'bluenviron/mediamtx:1.21.4'='intelligent-vms-portable/mediamtx:1.21.4'
 }
 $version = curl.exe -skf https://127.0.0.1:8443/api/version | ConvertFrom-Json
@@ -46,6 +46,7 @@ foreach ($source in $mapping.Keys) {
 }
 Copy-Item deployment/portable/* $out
 Copy-Item scripts/setup.ps1 "$out/configure.ps1"
+Copy-Item scripts/configure-storage.ps1,scripts/storage-common.ps1 $out
 $setup = Get-Content "$out/configure.ps1" -Raw
 $setup = $setup.Replace('$root = Split-Path $PSScriptRoot -Parent','$root = $PSScriptRoot')
 $setup = $setup.Replace('./scripts/start.ps1 -Build','./start.ps1')
@@ -57,11 +58,14 @@ $compose = [regex]::Replace($compose,'(?m)^    build: \{[^\r\n]+\}\r?\n','')
 foreach ($source in $mapping.Keys) { $compose = [regex]::Replace($compose,[regex]::Escape($source)+'(?:@sha256:[a-f0-9]+)?',$mapping[$source]) }
 $compose = $compose.Replace('${VMS_MAX_RECORDERS:-16}','${VMS_MAX_RECORDERS:-60}')
 Write-Utf8 "$out/compose.production.yml" $compose
-$bundled = (Get-Content compose.bundled-db.yml -Raw).Replace('postgres:18-alpine',$mapping['postgres:18-alpine']).Replace('/var/lib/postgresql/data','/var/lib/postgresql')
+$bundled = (Get-Content compose.bundled-db.yml -Raw).Replace('intelligent-vms-postgres:18',$mapping['intelligent-vms-postgres:18'])
+$bundled = [regex]::Replace($bundled,'(?m)^    build: \{[^\r\n]+\}\r?\n','')
 Write-Utf8 "$out/compose.bundled-db.yml" $bundled
 New-Item -ItemType Directory "$out/infrastructure/mediamtx","$out/licenses","$out/docs" -Force | Out-Null
 Copy-Item infrastructure/mediamtx/production.yml "$out/infrastructure/mediamtx/production.yml"
-foreach($name in @('HARDWARE_SIZING_GUIDE.md','COMMERCIAL_LICENSING.md','RELEASE_CHECKLIST.md')) { Copy-Item "docs/$name" "$out/docs/$name" }
+foreach($name in @('HARDWARE_SIZING_GUIDE.md','COMMERCIAL_LICENSING.md','RELEASE_CHECKLIST.md','DOCKER_DEPLOYMENT.md','TEST_REPORT.md','SECURITY_REVIEW.md')) { Copy-Item "docs/$name" "$out/docs/$name" }
+Copy-Item docs/TEST_REPORT.md "$out/VALIDATION.md"
+Copy-Item docs/release-evidence "$out/docs/release-evidence" -Recurse
 Copy-Item backend/requirements.lock.txt "$out/licenses/python-requirements.lock.txt"
 Copy-Item frontend/package-lock.json "$out/licenses/javascript-package-lock.json"
 $notices = (Get-Content THIRD_PARTY_NOTICES.md -Raw).Replace('No prebuilt binaries, AI model weights, or customer secrets are included in the source release archive.','This internal portable package includes prebuilt container binaries. No AI weights or customer secrets are included. Redistribution/source-offer and commercial licensing approvals remain outstanding.')
@@ -76,6 +80,8 @@ D cp intelligent-vms-validation-nginx-1:/usr/share/licenses "$out/licenses/nginx
 D cp intelligent-vms-validation-mediamtx-1:/LICENSE "$out/licenses/mediamtx-LICENSE"
 curl.exe -fLsS https://www.postgresql.org/about/licence/ -o "$out/licenses/postgresql-license.html"
 if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL license download failed.' }
+curl.exe -fLsS https://raw.githubusercontent.com/ncopa/su-exec/master/LICENSE -o "$out/licenses/su-exec-LICENSE"
+if ($LASTEXITCODE -ne 0) { throw 'su-exec license download failed.' }
 curl.exe -fLsS https://download.redis.io/releases/redis-7.4.12.tar.gz -o "$inspection/redis-source.tar.gz"
 if ($LASTEXITCODE -ne 0) { throw 'Redis license source download failed.' }
 tar -xzf "$inspection/redis-source.tar.gz" -C "$out/licenses" redis-7.4.12/LICENSE.txt redis-7.4.12/deps/fpconv/LICENSE.txt redis-7.4.12/deps/hdr_histogram/COPYING.txt redis-7.4.12/deps/hiredis/COPYING redis-7.4.12/deps/jemalloc/COPYING

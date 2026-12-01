@@ -2,6 +2,10 @@
 
 Authoritative production deployment uses `compose.production.yml` managed by the PowerShell helper scripts (`scripts/setup.ps1`, `scripts/start.ps1`, `scripts/status.ps1`, `scripts/stop.ps1`).
 
+Use Docker Engine/Desktop in Linux-container mode and a current Compose release (2.24+). Source installs build patched API, web and Redis images plus patched PostgreSQL when bundled. The Valkey overlay clears the Redis build configuration. Portable packages carry these prebuilt images and need no source build, host Python or Node.
+
+For server transfer, use the dated `Intelligent-VMS-0.1.0-rc3-server-20261202-portable.tar` with its adjacent SHA-256 file. Extract it and follow `INSTALL.md`: import/configure with trusted server TLS, configure the recording disk/NAS, then start. Use the source ZIP instead when the recipient will build images. Neither archive contains your local accounts, credentials or footage; transfer private data separately using the documented backup workflow. This is a staging candidate while the release checklist has open security/hardware gates.
+
 > `docker-compose.yml` and `docker-compose.recordings.yml` are preserved strictly for legacy local development and are **not** used for production deployments.
 
 ## Core Services (`compose.production.yml`)
@@ -41,11 +45,55 @@ Provide trusted certificates `fullchain.pem` and `privkey.pem` in a private fold
 
 ### Option B: Small Server with Bundled PostgreSQL
 
+PostgreSQL 18 stores its versioned data directory under `/var/lib/postgresql`; the bundled volume mounts that parent directory, following the [official PostgreSQL image instructions](https://hub.docker.com/_/postgres). For an existing installation using an older mount layout, inspect and back up its actual database storage before recreating PostgreSQL. Do not assume switching the mount location migrates existing data.
+
 ```powershell
 ./scripts/setup.ps1 -TlsDirectory 'C:\VMS-Certificates' -BundledDb
 ./scripts/start.ps1 -Build -BundledDb -Profile small -Valkey
 ./scripts/status.ps1 -BundledDb -Valkey
 ```
+
+### Connect a server disk or NAS
+
+Open **Disk Storage > Connect / Change Storage** as a super administrator to generate commands. **Test active storage** checks write/read/cleanup in the actual recording directory. Storage readers can view capacity; only settings managers can run the write test. RTSP links in the Add Camera form are visible while entering them.
+
+Run the storage helper in PowerShell on the Docker server, after setup and after the API image is built/imported. Local HDD/SSD, RAID/LVM folders, mounted NAS folders, and existing Docker volumes backed by NFS/SMB are supported. Use one active recording root; pool disks at the OS/NAS level. Direct S3 URLs are not filesystem storage.
+
+```powershell
+# Create/mount D:/VMSStorage first, then verify permissions as recorder UID 10001.
+./scripts/configure-storage.ps1 -HostPath 'D:/VMSStorage' -CheckOnly
+# For existing Docker NFS/SMB/local volumes, use -VolumeName 'vms-recordings-nas' instead.
+```
+
+For an existing installation, stop all VMS services with the same deployment flags before copying any files. Back up the database, environment/session secret, and complete old storage. Copy the old storage contents into the destination, preserving the `recordings` subfolder, relative paths, and permissions. Do not discard the old storage until old recordings play successfully from the destination. A fresh installation can use an empty destination.
+
+```powershell
+./scripts/stop.ps1 -Profile small
+# Copy/verify the recordings here; the helper does not move or delete files.
+./scripts/configure-storage.ps1 -HostPath 'D:/VMSStorage' -DataReady
+./scripts/start.ps1 -Profile small
+```
+
+The helper refuses a switch while deployment containers are running. It saves `storage.local.json`; normal start/stop/status scripts generate and include `compose.storage.local.json`, applying the same mount to API, migration, recorder, retention and any AI/distributed recorder services. Keep using those scripts: direct Compose commands must explicitly include the generated overlay. Validation mode deliberately ignores this production storage setting. The previous configuration is backed up before replacement. For rollback, stop VMS, reconcile any newly written recordings, restore the previous setting, then restart. Never use `down -v` during storage changes.
+
+For portable installs the same helper is at `./configure-storage.ps1`; import images first. Configure the destination before restoring a private backup. Storage configuration is server-specific: select and test the destination on each new server rather than blindly copying the old host path.
+
+On Linux, provision filesystem permissions for UID/GID 10001 and read access for optional AI UID 10002; the helper tests without root access and never recursively changes ownership. Mount NAS shares persistently before VMS starts, and configure the host to prevent fallback writes to an unmounted mountpoint. The basic directory check cannot establish NAS availability by itself. Keep share credentials in protected server-side mount/volume configuration, never in the website path field. A missing bind folder is rejected instead of silently created. Existing external volumes must already exist.
+
+This follows Docker's [bind-mount](https://docs.docker.com/engine/storage/bind-mounts/), [volume](https://docs.docker.com/engine/storage/volumes/), and [Compose merge](https://docs.docker.com/reference/compose-file/merge/) behavior. Physical NAS performance, reconnect behavior and recording throughput still need testing on the destination server.
+
+### Refreshing container security packages
+
+API and web builds apply Debian/Alpine package upgrades. Docker can cache these layers; use an explicit uncached build for a security refresh, then scan the resulting image IDs. From the repository root, with the intended configuration selected:
+
+```powershell
+. ./scripts/deployment-common.ps1
+Initialize-VmsDeployment -Profile small
+Invoke-VmsCompose @('build', '--pull', '--no-cache')
+./scripts/start.ps1 -Profile small
+```
+
+Use `-Validation -Profile development` for the isolated local stack. Do not treat package updates or passing health checks as production security approval; see [the current findings](SECURITY_REVIEW.md).
 
 ### Post-Deploy Verification
 

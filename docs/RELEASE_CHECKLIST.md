@@ -4,6 +4,10 @@
 
 ## Engineering & Automated Verification Completed
 
+- [x] Final backend/AI suite: 147 passed; frontend build and six Node checks passed. Visible RTSP fields and server disk/NAS/volume configuration added with permission-protected diagnostics.
+- [x] Windows PowerShell 5.1 deployment scripts parse; database backup avoids shell encoding conversion, restricts private backups and verifies checksums before restore.
+- [x] Isolated PostgreSQL restore matched 2 users, 3 RTSP cameras, 4 recordings and 4 segments. Fresh bundled PostgreSQL 18 initialized and retained data across container recreation. Full footage restore/fault drills remain separate open gates.
+
 - [x] Production upload and virtual-camera creation UI removed (`App.tsx`).
 - [x] Production ingestion/simulation APIs and Swagger docs disabled by default (`main.py`).
 - [x] Existing footage preserved; unindexed files protected from auto-deletion (`retention.py`).
@@ -28,7 +32,7 @@
 - [ ] Validate multi-worker distributed failover (`compose.distributed-recorders.yml`) against live PostgreSQL + MediaMTX streams.
 - [ ] Validate physical CCTV camera models, ONVIF/H.265/browser compatibility matrix, and browser HLS/WebRTC playback under load.
 - [ ] Complete isolated backup/restore & DB/network/storage fault-injection drills (`scripts/backup_restore.ps1`) and clean-environment installation test.
-- [ ] Run container image vulnerability scans (e.g. Trivy/Grype) on freshly built `0.1.0-rc3` images.
+- [ ] Resolve/review the 2026-12-02 Docker Scout findings on the rebuilt images: API 99 (4 Critical/95 High), web 1 High. Scan remaining service images. See [current evidence](release-evidence/production-review-2026-12-02.json).
 - [ ] Complete commercial licensing sign-off (choose Valkey vs Redis, confirm FFmpeg GPL source compliance & codec patents, approve AI weight terms, confirm Docker Desktop/Engine licensing).
 
 ## Production-Server Validation Procedure (Not Yet Executed)

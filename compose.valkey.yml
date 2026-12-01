@@ -4,6 +4,7 @@ name: ${COMPOSE_PROJECT_NAME:-intelligent-vms}
 
 services:
   redis:
+    build: !reset null
     image: valkey/valkey:8-alpine
     command: [valkey-server, --appendonly, 'yes', --maxmemory, 128mb, --maxmemory-policy, noeviction]
     healthcheck:

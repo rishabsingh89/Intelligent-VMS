@@ -43,6 +43,8 @@ def load_settings():
         "max_recorders": int(os.getenv("VMS_MAX_RECORDERS", "16")),
         "camera_networks": [item.strip() for item in os.getenv("VMS_CAMERA_NETWORKS", "").split(",") if item.strip()],
         "storage": storage,
+        "storage_label": os.getenv("VMS_STORAGE_LABEL", "Default recording storage"),
+        "storage_kind": os.getenv("VMS_STORAGE_KIND", "configured"),
         "database_url": database_url,
         "operator_username": username,
         "operator_password": password,

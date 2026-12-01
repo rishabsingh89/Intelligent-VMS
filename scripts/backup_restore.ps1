@@ -25,6 +25,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
+if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+    $dockerBin = Join-Path $env:LOCALAPPDATA 'Programs/DockerDesktop/resources/bin'
+    if (Test-Path (Join-Path $dockerBin 'docker.exe')) { $env:PATH = "$dockerBin;$env:PATH" }
+}
 $envFile = if ($Validation) { Join-Path $root "storage\deployment-validation\validation.env" } else { Join-Path $root ".env.production" }
 if (-not (Test-Path -LiteralPath $envFile)) {
     throw "Environment file not found: $envFile"
@@ -53,6 +57,7 @@ $pgUser = $cfg["POSTGRES_USER"]
 $pgDb = $cfg["POSTGRES_DB"]
 $pgHost = $cfg["POSTGRES_HOST"]
 $pgPass = $cfg["POSTGRES_PASSWORD"]
+$pgPort = if ($cfg['POSTGRES_PORT']) { $cfg['POSTGRES_PORT'] } else { '5432' }
 
 function Find-PostgresContainer {
     foreach ($candidate in @("postgres", "validation-db")) {
@@ -69,12 +74,25 @@ if ($Action -eq "backup") {
     Write-Host "=== Intelligent-VMS Backup ($projectName) ===" -ForegroundColor Cyan
     $targetDir = Join-Path $backupRoot "vms-backup-$timestamp"
     New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
+    if ($env:OS -eq 'Windows_NT') {
+        & icacls $targetDir /inheritance:r /grant:r "${env:USERNAME}:(OI)(CI)F" | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot restrict private backup directory permissions.' }
+    } else {
+        & chmod 700 $targetDir
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot restrict private backup directory permissions.' }
+    }
 
     Write-Host "[1/4] Backing up PostgreSQL database '$pgDb'..."
     $pgContainer = Find-PostgresContainer
     $sqlOut = Join-Path $targetDir "database.sql"
     if ($pgContainer) {
-        docker exec -e "PGPASSWORD=$pgPass" $pgContainer pg_dump -U $pgUser -d $pgDb --clean --if-exists > $sqlOut
+        $containerDump = '/tmp/vms-backup-' + [guid]::NewGuid().ToString('N') + '.sql'
+        try {
+            docker exec -e "PGPASSWORD=$pgPass" $pgContainer pg_dump -U $pgUser -d $pgDb --clean --if-exists -f $containerDump
+            if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL dump failed.' }
+            docker cp "${pgContainer}:$containerDump" $sqlOut
+            if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL dump copy failed.' }
+        } finally { docker exec $pgContainer rm -f $containerDump }
         if ($LASTEXITCODE -ne 0 -or (Get-Item $sqlOut).Length -lt 32) {
             throw "pg_dump inside PostgreSQL container failed or produced empty output"
         }
@@ -84,19 +102,21 @@ if ($Action -eq "backup") {
         if ($pgTools) {
             $env:PGPASSWORD = $pgPass
             try {
-                & pg_dump -h $pgHost -p ($cfg["POSTGRES_PORT"] ?? "5432") -U $pgUser -d $pgDb --clean --if-exists -f $sqlOut
+                & pg_dump -h $pgHost -p $pgPort -U $pgUser -d $pgDb --clean --if-exists -f $sqlOut
                 if ($LASTEXITCODE -ne 0) { throw "pg_dump failed against external PostgreSQL host $pgHost" }
             } finally {
                 Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
             }
             Write-Host "  External host pg_dump completed: database.sql"
         } else {
-            Write-Host "  WARNING: External PostgreSQL host '$pgHost' and local pg_dump not installed. Run pg_dump on your DB server." -ForegroundColor Yellow
+            throw 'External PostgreSQL requires pg_dump installed on this server. Backup is incomplete.'
         }
     }
+    if (!(Test-Path -LiteralPath $sqlOut) -or (Get-Item -LiteralPath $sqlOut).Length -lt 32) { throw 'Database backup missing or empty.' }
 
     Write-Host "[2/4] Backing up configuration..."
     Copy-Item -LiteralPath $envFile (Join-Path $targetDir (Split-Path $envFile -Leaf))
+    if (!$Validation -and (Test-Path "$root/storage.local.json")) { Copy-Item "$root/storage.local.json" "$targetDir/storage.local.json" }
 
     Write-Host "[3/4] Backing up TLS certificates..."
     $tlsDir = $cfg["VMS_TLS_DIRECTORY"]
@@ -127,6 +147,7 @@ if ($Action -eq "backup") {
 
     Write-Host "`n=== Backup Complete ===" -ForegroundColor Green
     Write-Host "Location: $targetDir"
+    Write-Host 'This contains database and private configuration only. Back up the active recording storage separately during a stopped-writer maintenance window.'
 }
 elseif ($Action -eq "restore") {
     if (-not $BackupPath) { throw "Specify -BackupPath for restore" }
@@ -134,6 +155,16 @@ elseif ($Action -eq "restore") {
 
     Write-Host "=== Intelligent-VMS Restore ($projectName) ===" -ForegroundColor Cyan
     Write-Host "Source: $BackupPath"
+    $backupResolved = (Resolve-Path -LiteralPath $BackupPath).Path
+    $manifestPath = Join-Path $backupResolved 'backup-manifest.json'
+    if (!(Test-Path -LiteralPath $manifestPath)) { throw 'Backup checksum manifest missing.' }
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    if (!@($manifest.files | Where-Object {$_.path -eq 'database.sql'}).Count) { throw 'Database missing from backup manifest.' }
+    foreach ($file in $manifest.files) {
+        $candidate = [IO.Path]::GetFullPath((Join-Path $backupResolved $file.path))
+        if (!$candidate.StartsWith($backupResolved.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Invalid backup manifest path.' }
+        if (!(Test-Path -LiteralPath $candidate -PathType Leaf) -or (Get-FileHash -LiteralPath $candidate).Hash -ne $file.sha256) { throw 'Backup checksum mismatch; restore refused.' }
+    }
     $confirm = Read-Host "Type 'RESTORE' to overwrite database '$pgDb'"
     if ($confirm -ne "RESTORE") {
         Write-Host "Restore cancelled."
@@ -144,13 +175,18 @@ elseif ($Action -eq "restore") {
     if (Test-Path -LiteralPath $sqlFile) {
         $pgContainer = Find-PostgresContainer
         if ($pgContainer) {
-            Get-Content -Raw -LiteralPath $sqlFile | docker exec -i -e "PGPASSWORD=$pgPass" $pgContainer psql -v ON_ERROR_STOP=1 -U $pgUser -d $pgDb
-            if ($LASTEXITCODE -ne 0) { throw "Database restore inside container failed" }
+            $containerDump = '/tmp/vms-restore-' + [guid]::NewGuid().ToString('N') + '.sql'
+            try {
+                docker cp $sqlFile "${pgContainer}:$containerDump"
+                if ($LASTEXITCODE -ne 0) { throw 'Database restore copy failed.' }
+                docker exec -e "PGPASSWORD=$pgPass" $pgContainer psql -v ON_ERROR_STOP=1 -U $pgUser -d $pgDb -f $containerDump
+                if ($LASTEXITCODE -ne 0) { throw 'Database restore inside container failed.' }
+            } finally { docker exec $pgContainer rm -f $containerDump }
             Write-Host "  Container database restored." -ForegroundColor Green
         } elseif ((Get-Command psql -ErrorAction SilentlyContinue) -and $pgHost) {
             $env:PGPASSWORD = $pgPass
             try {
-                & psql -v ON_ERROR_STOP=1 -h $pgHost -p ($cfg["POSTGRES_PORT"] ?? "5432") -U $pgUser -d $pgDb -f $sqlFile
+                & psql -v ON_ERROR_STOP=1 -h $pgHost -p $pgPort -U $pgUser -d $pgDb -f $sqlFile
                 if ($LASTEXITCODE -ne 0) { throw "External database restore failed" }
             } finally {
                 Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue

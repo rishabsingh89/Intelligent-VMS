@@ -1,4 +1,5 @@
 """Create a source deployment candidate from explicit allowlists; never package local data."""
+import argparse
 import hashlib
 import json
 import os
@@ -20,7 +21,13 @@ def iter_folder_files(base: Path):
 
 
 def main():
-    target = ROOT / "releases" / ("Intelligent-VMS-" + VERSION)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--name', default='Intelligent-VMS-' + VERSION,
+                        help='New archive name under releases; existing outputs are preserved')
+    args = parser.parse_args()
+    if not args.name or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._' for c in args.name) or args.name in {'.', '..'}:
+        parser.error('Use a simple archive name without path separators')
+    target = ROOT / 'releases' / args.name
     if target.exists():
         raise SystemExit("Candidate already exists; choose a new version rather than overwriting it")
     paths = {ROOT / p for p in (
@@ -32,6 +39,7 @@ def main():
         "backend/alembic.ini",
         "services/ai_engine/Dockerfile",
         "infrastructure/nginx/production.Dockerfile",
+        "infrastructure/postgres/Dockerfile", "infrastructure/redis/Dockerfile",
         "infrastructure/nginx/production.conf.template",
         "infrastructure/mediamtx/production.yml",
     )}
@@ -42,6 +50,7 @@ def main():
     paths.update(p for p in (ROOT / "frontend").iterdir() if p.is_file() and p.name in
                  {"package.json", "package-lock.json", "index.html", "tsconfig.json", "tsconfig.node.json", "vite.config.ts"})
     for name in ("setup.ps1", "start.ps1", "stop.ps1", "status.ps1", "deployment-common.ps1",
+                 "configure-storage.ps1", "storage-common.ps1", "recover-admin.ps1",
                  "backup_restore.ps1", "capacity_plan.py", "host_resources.py",
                  "rotation_test.py", "progressive_load_test.py"):
         paths.add(ROOT / "scripts" / name)

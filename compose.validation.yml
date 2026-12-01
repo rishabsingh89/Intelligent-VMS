@@ -4,7 +4,8 @@ services:
     environment:
       VMS_ENABLE_DOCS: 'true'
   validation-db:
-    image: postgres:18-alpine
+    build: {context: ., dockerfile: infrastructure/postgres/Dockerfile}
+    image: intelligent-vms-postgres:18
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}

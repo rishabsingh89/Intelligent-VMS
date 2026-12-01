@@ -65,6 +65,16 @@ server {
         proxy_read_timeout 90s;
     }
 
+    # Export preparation can take up to 300 seconds before response headers.
+    location ~ ^/api/(videos|segments)/[^/]+/download$ {
+        proxy_pass http://vms_api;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 330s;
+        proxy_buffering off;
+    }
+
     location /api/ {
         proxy_pass http://vms_api;
         proxy_set_header Host $host;

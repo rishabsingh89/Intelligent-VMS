@@ -1,5 +1,32 @@
 # Test Report — Intelligent-VMS 0.1.0-rc3 (2026-11-27)
 
+## Storage connection and visible RTSP follow-up (2026-12-02)
+
+- Backend + AI: **147 passed in 87.61 seconds**, including six storage diagnostic/permission/error cases. Tests used a fresh workspace temporary directory because the default Windows temp directory denied access.
+- Frontend: TypeScript/Vite production build and all six existing Node tests passed. Both camera RTSP inputs now use visible text. VS Code reported no errors in the changed backend/config/storage and frontend files.
+- Server storage helper: actual Docker bind-folder and existing named-volume write/read/cleanup checks passed as UID 10001. Switching while the validation deployment runs was correctly refused. Compose integration tests verified shared storage across all six API/migration/recorder/retention/AI/distributed services, preserved the separate AI cache, and did not add AI to a portable model. Literal dollar signs were verified in an actual disposable container mount.
+- API and web Docker images rebuilt successfully; guarded validation startup passed after the tests released memory. API, web, recorder, retention, PostgreSQL and Redis health checks passed. Production storage was not switched during testing.
+- Current API image: `sha256:16821c145f600df1bdbab9657791c1f5e95edccc4b6d0ae3880b05a86c36598c`; web: `sha256:5d03ca2975a0fe62d72ad1bd0ff87cee94ffa8cca03ec15cafe29c89d13065ed`.
+- Post-deploy HTTPS smoke passed with certificate verification: login/session/RBAC reads, storage capacity and actual write/read test, missing write-header refusal, Range playback, MP4/MKV downloads, logout and session revocation. Three configured cameras and four retained recordings remained visible. The temporary validation administrator and its sessions were removed; existing accounts were preserved.
+- Physical NFS/SMB server behavior, storage migration with real footage and destination hardware throughput remain untested. Earlier image security findings remain open; this follow-up did not rescan images or regenerate the portable archive. Updated portable packaging scripts include the storage helper on the next packaging run.
+
+## Final backend and Docker review (2026-12-02)
+
+**Functional verification passed locally. Production release remains blocked by unresolved image security findings and the server/hardware checks below.**
+
+- Full backend + AI suite: **141 passed in 71.86 seconds**, including eight new regression cases. VS Code reported no backend diagnostics; local and container `pip check` passed.
+- Fixed explicit-null account updates causing server errors or misleading database-conflict responses, and whitespace-only names. Invalid values now return sanitized HTTP 422 responses.
+- Export limits now include transfer time; temporary files and slots are released on completion or disconnect. Remux requests check temporary-disk headroom. Nginx allows 330 seconds for the backend's 300-second preparation timeout and disables export buffering.
+- Built both production Dockerfiles, including the frontend TypeScript/Vite build, and applied available Debian/Alpine updates. API build metadata now follows dependency layers to preserve their cache across ordinary rebuilds.
+- Patched images run with the isolated validation configuration at `https://localhost:8443`. API, Nginx, PostgreSQL, Redis, recorder and retention health checks passed; MediaMTX and synthetic source are running. Migrations exited 0 at `0006_retention_workers` (head); Nginx syntax passed.
+- HTTPS checks passed: frontend/SPA refresh, health/version, protected endpoints, request-header enforcement, secure/HttpOnly cookies, login, users/roles/cameras/recordings/metrics/audit reads, Range playback, MP4/MKV downloads, logout and session revocation. Four retained recordings and three configured cameras were visible.
+- Authentication used a random temporary administrator in the isolated validation database; the account and sessions were removed afterward. Existing credentials were preserved. Environment bootstrap passwords do not match the existing administrator, so that person's current password was not verified.
+- API image: `sha256:7f76e7488873b31841a216e2e781d676579df9e6df1ffcbee73a018f2831dd0c`; web image: `sha256:6917cce380b384bea36b9f22994d2cf0298a706e0dc12dd149f23494e871e3d3`. Built from the current uncommitted working tree based on `1679ba1`.
+- Docker Scout 1.28.0 High/Critical scans: API **101 to 99** findings (**4 Critical, 95 High**); web **5 to 1** (**1 High**). Six findings were removed. Remaining API findings have no fixed version listed for the current Debian branch. Web finding `CVE-2026-107891` lists musl `1.2.6-r6`, while the configured Alpine 3.24 repository offers `1.2.6-r3`.
+- Findings are scanner observations, not demonstrated exploits; applicability still needs review. Other service images were not scanned. See [scan evidence](release-evidence/production-review-2026-12-02.json) and [release gates](RELEASE_CHECKLIST.md).
+
+This run used the development resource profile. Host memory pressure occurred during builds; it does not certify production capacity. Live 30-minute rotation, physical camera compatibility, long soaks and backup/restore drills remain unexecuted in this review.
+
 ## Follow-up Validation (Later on 2026-11-27)
 
 - Full backend and AI test suite: **127 passed in 103.46 s** after adding offline admin recovery, validation-secret rewrite, and migration revision-length coverage.

@@ -1,0 +1,10 @@
+.storage-settings { margin-bottom: 20px; }
+.storage-summary { display: flex; flex-wrap: wrap; gap: 24px; margin: 18px 0; }
+.storage-summary span { display: grid; gap: 6px; }
+.storage-summary strong { font-size: 1.35rem; }
+.storage-setup { border-top: 1px solid var(--border, #d9e0e8); margin-top: 20px; padding-top: 16px; }
+.storage-setup > label { display: block; margin: 14px 0 6px; }
+.storage-setup > input, .storage-setup > select { width: 100%; max-width: 680px; padding: 10px; }
+.storage-setup pre { overflow-x: auto; padding: 14px; background: #172638; color: #f3f6fb; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.storage-setup li { margin: 10px 0; }
+.storage-settings code { overflow-wrap: anywhere; }

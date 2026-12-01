@@ -40,6 +40,10 @@ function Initialize-VmsDeployment(
     if ($Valkey) { $script:ComposeArgs += @('-f',(Join-Path $script:VmsRoot 'compose.valkey.yml')) }
     if ($DistributedRecorders) { $script:ComposeArgs += @('-f',(Join-Path $script:VmsRoot 'compose.distributed-recorders.yml')) }
     if ($Ai -or $AiGpu) { $script:ComposeArgs += @('--profile','ai') }
+    if (!$Validation) {
+        . "$PSScriptRoot/storage-common.ps1"
+        $script:ComposeArgs = @(Add-VmsStorageArguments 'docker' $script:ComposeArgs $script:VmsRoot)
+    }
     & docker @script:ComposeArgs config --quiet
     if ($LASTEXITCODE -ne 0) { throw 'Deployment configuration is invalid.' }
 }
