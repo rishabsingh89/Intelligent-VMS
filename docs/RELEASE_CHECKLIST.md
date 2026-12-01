@@ -32,7 +32,7 @@
 - [ ] Validate multi-worker distributed failover (`compose.distributed-recorders.yml`) against live PostgreSQL + MediaMTX streams.
 - [ ] Validate physical CCTV camera models, ONVIF/H.265/browser compatibility matrix, and browser HLS/WebRTC playback under load.
 - [ ] Complete isolated backup/restore & DB/network/storage fault-injection drills (`scripts/backup_restore.ps1`) and clean-environment installation test.
-- [ ] Resolve/review the 2026-12-02 Docker Scout findings on the rebuilt images: API 99 (4 Critical/95 High), web 1 High. Scan remaining service images. See [current evidence](release-evidence/production-review-2026-12-02.json).
+- [ ] Resolve/review the 2026-12-02 Docker Scout findings: API 99, web 1, PostgreSQL 35 raw (34 reference a removed base-layer helper); Redis and MediaMTX have no High/Critical findings. All portable images scanned; optional AI/Valkey need separate qualification. See [current server evidence](release-evidence/server-handoff-2026-12-02.json).
 - [ ] Complete commercial licensing sign-off (choose Valkey vs Redis, confirm FFmpeg GPL source compliance & codec patents, approve AI weight terms, confirm Docker Desktop/Engine licensing).
 
 ## Production-Server Validation Procedure (Not Yet Executed)

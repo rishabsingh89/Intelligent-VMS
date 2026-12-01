@@ -1,0 +1,1280 @@
+{
+    "date":  "2026-12-02",
+    "source_commit":  "46f581a84c8701c6eb52e1dc62dae04f515a10ac",
+    "status":  "staging_candidate_production_security_and_hardware_gates_open",
+    "scanner":  "Docker Scout 1.28.0",
+    "scope":  "All five portable runtime images; High/Critical filter only. Optional AI/Valkey not shipped or scanned.",
+    "tests":  {
+                  "postgres_fresh_initialize_and_recreate":  "passed",
+                  "backend_ai_passed":  147,
+                  "isolated_database_restore_counts":  "2 users, 3 RTSP cameras, 4 recordings, 4 segments",
+                  "frontend_node_passed":  6,
+                  "typescript_build":  "passed",
+                  "storage_bind_and_volume":  "passed"
+              },
+    "postgres_scanner_note":  "34 Go standard-library findings still point to /usr/local/bin/gosu in a base layer. The final running image was verified to have no such file; entrypoint uses /sbin/su-exec. Raw findings are retained pending independent scanner/applicability review.",
+    "images":  [
+                   {
+                       "service":  "api",
+                       "image":  "intelligent-vms-api:0.1.0",
+                       "image_id":  "sha256:85c6f036e2802c6179c6d679fd7e808b188ad6a4d7de560d925391d164337961",
+                       "critical":  4,
+                       "high":  95,
+                       "findings":  [
+                                        {
+                                            "id":  "CVE-2026-53613",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/util-linux@2.38.1-5%2Bdeb12u3?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-53613?s=debian\u0026n=util-linux\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-84243",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/glibc@2.36-9%2Bdeb12u14?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-84243?s=debian\u0026n=glibc\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-107695",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-107695?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-107696",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-107696?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-64833",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-64833?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-66037",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-66037?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-66038",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-66038?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-75146",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-75146?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2025-70103",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/jpeg-xl@0.7.0-10%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2025-70103?s=debian\u0026n=jpeg-xl\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125181",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125181?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125201",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125201?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125202",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125202?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125204",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125204?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125208",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125208?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125210",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125210?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125211",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125211?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125212",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125212?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125213",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125213?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125214",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125214?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125218",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125218?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125219",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125219?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125222",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125222?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125227",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125227?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125235",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125235?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125239",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125239?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125241",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125241?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125248",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125248?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125249",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125249?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125251",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125251?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125256",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125256?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125257",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125257?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125260",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125260?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125269",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125269?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-12912",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/tiff@4.5.0-6%2Bdeb12u4?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-12912?s=debian\u0026n=tiff\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-135706",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-135706?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-135709",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-135709?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-135723",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-135723?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-65704",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-65704?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-65705",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-65705?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-107496",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/openssl@3.0.22-1~deb12u2?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-107496?s=debian\u0026n=openssl\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-112314",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/krb5@1.20.1-2%2Bdeb12u5?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-112314?s=debian\u0026n=krb5\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-112320",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/krb5@1.20.1-2%2Bdeb12u5?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-112320?s=debian\u0026n=krb5\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-112321",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/krb5@1.20.1-2%2Bdeb12u5?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-112321?s=debian\u0026n=krb5\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-112322",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/krb5@1.20.1-2%2Bdeb12u5?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-112322?s=debian\u0026n=krb5\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-112323",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/krb5@1.20.1-2%2Bdeb12u5?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-112323?s=debian\u0026n=krb5\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-119079",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/krb5@1.20.1-2%2Bdeb12u5?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-119079?s=debian\u0026n=krb5\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-38347",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-38347?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-38350",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-38350?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-84786",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/openssl@3.0.22-1~deb12u2?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-84786?s=debian\u0026n=openssl\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-107493",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/openssl@3.0.22-1~deb12u2?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-107493?s=debian\u0026n=openssl\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-66036",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-66036?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2025-52496",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/mbedtls@2.28.3-1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2025-52496?s=debian\u0026n=mbedtls\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-78410",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/util-linux@2.38.1-5%2Bdeb12u3?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-78410?s=debian\u0026n=util-linux\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-53615",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/util-linux@2.38.1-5%2Bdeb12u3?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-53615?s=debian\u0026n=util-linux\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-117610",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/expat@2.5.0-1%2Bdeb12u5?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-117610?s=debian\u0026n=expat\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-118370",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/expat@2.5.0-1%2Bdeb12u5?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-118370?s=debian\u0026n=expat\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-116741",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/speex@1.2.1-2?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-116741?s=debian\u0026n=speex\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-135739",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-135739?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-76844",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/zlib@1%3A1.2.13.dfsg-1%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-76844?s=debian\u0026n=zlib\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-119373",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/sqlite3@3.40.1-2%2Bdeb12u2?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-119373?s=debian\u0026n=sqlite3\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-119374",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/sqlite3@3.40.1-2%2Bdeb12u2?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-119374?s=debian\u0026n=sqlite3\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-119379",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/sqlite3@3.40.1-2%2Bdeb12u2?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-119379?s=debian\u0026n=sqlite3\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125203",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125203?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125209",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125209?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125229",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125229?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125233",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125233?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125244",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125244?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125250",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125250?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125259",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125259?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125262",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125262?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-125267",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-125267?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-135722",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-135722?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-135725",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-135725?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-135734",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-135734?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-135737",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-135737?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-135738",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-135738?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-135740",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-135740?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-137907",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-137907?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-65703",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-65703?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-65706",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-65706?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-70628",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-70628?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-70632",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-70632?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-75141",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-75141?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-75142",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-75142?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-75144",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-75144?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-135742",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-135742?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-137992",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/expat@2.5.0-1%2Bdeb12u5?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-137992?s=debian\u0026n=expat\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-64830",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-64830?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-64832",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-64832?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-64834",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-64834?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-64835",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-64835?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-66039",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-66039?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-66040",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-66040?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-58049",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-58049?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2025-47917",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:deb/debian/mbedtls@2.28.3-1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2025-47917?s=debian\u0026n=mbedtls\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-135736",
+                                            "severity":  "CRITICAL",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-135736?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-135743",
+                                            "severity":  "CRITICAL",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-135743?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-75143",
+                                            "severity":  "CRITICAL",
+                                            "packages":  [
+                                                             "pkg:deb/debian/ffmpeg@7%3A5.1.9-0%2Bdeb12u1?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-75143?s=debian\u0026n=ffmpeg\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-52490",
+                                            "severity":  "CRITICAL",
+                                            "packages":  [
+                                                             "pkg:deb/debian/tiff@4.5.0-6%2Bdeb12u4?os_distro=bookworm\u0026os_name=debian\u0026os_version=12"
+                                                         ],
+                                            "fixed_version":  "not fixed",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-52490?s=debian\u0026n=tiff\u0026ns=debian\u0026t=deb\u0026osn=debian\u0026osv=12\u0026vr=%3E0"
+                                        }
+                                    ]
+                   },
+                   {
+                       "service":  "web",
+                       "image":  "intelligent-vms-web:0.1.0",
+                       "image_id":  "sha256:0cf57e026d35b4cca1383e090816eefb17a62a9876490029a02351d624d7f0e3",
+                       "critical":  0,
+                       "high":  1,
+                       "findings":  [
+                                        {
+                                            "id":  "CVE-2026-107891",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:apk/alpine/musl@1.2.6-r3?os_name=alpine\u0026os_version=3.24"
+                                                         ],
+                                            "fixed_version":  "1.2.6-r6",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-107891?s=alpine\u0026n=musl\u0026ns=alpine\u0026t=apk\u0026osn=alpine\u0026osv=3.24\u0026vr=%3C1.2.6-r6"
+                                        }
+                                    ]
+                   },
+                   {
+                       "service":  "postgres",
+                       "image":  "intelligent-vms-postgres:18",
+                       "image_id":  "sha256:bb5dfac110fd9f974f3bc22ad7acd2416f5800c51373f1c6ae61f83a38b90579",
+                       "critical":  4,
+                       "high":  31,
+                       "findings":  [
+                                        {
+                                            "id":  "CVE-2025-58187",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.24.9",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2025-58187?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.24.9"
+                                        },
+                                        {
+                                            "id":  "CVE-2025-58188",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.24.8",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2025-58188?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.24.8"
+                                        },
+                                        {
+                                            "id":  "CVE-2025-61723",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.24.8",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2025-61723?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.24.8"
+                                        },
+                                        {
+                                            "id":  "CVE-2025-61725",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.24.8",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2025-61725?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.24.8"
+                                        },
+                                        {
+                                            "id":  "CVE-2025-61726",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.24.12",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2025-61726?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.24.12"
+                                        },
+                                        {
+                                            "id":  "CVE-2025-61729",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.24.11",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2025-61729?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.24.11"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-25679",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.25.8",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-25679?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.25.8"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-32280",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.25.9",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-32280?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.25.9"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-32281",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.25.9",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-32281?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.25.9"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-32283",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.25.9",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-32283?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.25.9"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-33811",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.25.10",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-33811?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.25.10"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-33814",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.25.10",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-33814?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.25.10"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-33818",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.25.13",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-33818?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.25.13"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-39820",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.25.10",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-39820?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.25.10"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-39836",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.25.10",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-39836?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.25.10"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-42499",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.25.10",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-42499?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.25.10"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-42504",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.25.11",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-42504?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.25.11"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-56853",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.25.13",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-56853?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.25.13"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-56859",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.25.13",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-56859?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.25.13"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-56862",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.25.13",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-56862?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.25.13"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-56866",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.26.9",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-56866?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.26.9"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-78659",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.26.9",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-78659?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.26.9"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-78660",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.26.9",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-78660?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.26.9"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-78667",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.26.9",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-78667?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.26.9"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-78669",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.26.9",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-78669?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.26.9"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-94439",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.26.9",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-94439?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.26.9"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-94440",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.26.9",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-94440?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.26.9"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-97031",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.26.9",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-97031?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.26.9"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-97032",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.26.9",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-97032?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.26.9"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-39822",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.25.12",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-39822?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.25.12"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-107891",
+                                            "severity":  "HIGH",
+                                            "packages":  [
+                                                             "pkg:apk/alpine/musl@1.2.6-r3?os_name=alpine\u0026os_version=3.24"
+                                                         ],
+                                            "fixed_version":  "1.2.6-r6",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-107891?s=alpine\u0026n=musl\u0026ns=alpine\u0026t=apk\u0026osn=alpine\u0026osv=3.24\u0026vr=%3C1.2.6-r6"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-78663",
+                                            "severity":  "CRITICAL",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.26.9",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-78663?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.26.9"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-39821",
+                                            "severity":  "CRITICAL",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.25.13",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-39821?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.25.13"
+                                        },
+                                        {
+                                            "id":  "CVE-2026-56857",
+                                            "severity":  "CRITICAL",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.26.9",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2026-56857?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.26.9"
+                                        },
+                                        {
+                                            "id":  "CVE-2025-68121",
+                                            "severity":  "CRITICAL",
+                                            "packages":  [
+                                                             "pkg:golang/stdlib@1.24.6"
+                                                         ],
+                                            "fixed_version":  "1.24.13",
+                                            "advisory":  "https://scout.docker.com/v/CVE-2025-68121?s=golang\u0026n=stdlib\u0026t=golang\u0026vr=%3C1.24.13"
+                                        }
+                                    ]
+                   },
+                   {
+                       "service":  "redis",
+                       "image":  "intelligent-vms-redis:7",
+                       "image_id":  "sha256:6e2d0aaa7c3b738448b1c17204220501c8890d0635bc0c5254d2baf3880556f2",
+                       "critical":  0,
+                       "high":  0,
+                       "findings":  [
+
+                                    ]
+                   },
+                   {
+                       "service":  "mediamtx",
+                       "image":  "bluenviron/mediamtx:1.21.4",
+                       "image_id":  "sha256:c730bccdbc8739f8f0c13cefe9bea8b61926f599b88fa4d0d229baa91846c7bc",
+                       "critical":  0,
+                       "high":  0,
+                       "findings":  [
+
+                                    ]
+                   }
+               ]
+}

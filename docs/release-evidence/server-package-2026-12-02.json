@@ -1,0 +1,28 @@
+{
+    "date":  "2026-12-02",
+    "runtime_source_commit":  "46f581a84c8701c6eb52e1dc62dae04f515a10ac",
+    "classification":  "staging candidate; unresolved security and physical-server gates",
+    "artifacts":  [
+                      {
+                          "file":  "Intelligent-VMS-0.1.0-rc3-server-20261202-portable.tar",
+                          "bytes":  561736704,
+                          "sha256":  "58c5e207a91306d6d654e222a9e1e15075205f60f51b7a37fe85d376b9ef91b0"
+                      },
+                      {
+                          "file":  "Intelligent-VMS-0.1.0-rc3-server-20261202-source.zip",
+                          "bytes":  332834,
+                          "sha256":  "0a459b5b092501e9012ac18c59ad7c459cc2aad14b5a3cc06672fcfe755bf65d"
+                      }
+                  ],
+    "verification":  {
+                         "portable_compose":  "passed, no build definitions or AI service",
+                         "portable_tar_sha256_and_inventory":  "passed, 82 TAR entries",
+                         "portable_storage_probe":  "passed, existing volume with UID 10001",
+                         "private_data":  "credentials, TLS keys, database and footage excluded",
+                         "offline_image_import":  "passed, five exact image identities",
+                         "source_zip_crc_and_manifest":  "passed, 179 manifest entries",
+                         "final_https_smoke":  "passed, TLS/auth/storage/playback/MP4/MKV/logout",
+                         "portable_file_sha256_manifest":  "passed",
+                         "current_containers":  "API/web/PostgreSQL/Redis/recorder/retention healthy"
+                     }
+}

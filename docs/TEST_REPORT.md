@@ -1,5 +1,18 @@
 # Test Report — Intelligent-VMS 0.1.0-rc3 (2026-11-27)
 
+## Server handoff completion (2026-12-02)
+
+- Runtime code commit: `46f581a`; API build metadata embeds the full commit and UTC build time. Source was pushed to GitHub main. Later handoff documentation commits do not change runtime code.
+- Database backup now works in Windows PowerShell 5.1 and preserves dump bytes without shell conversion. Private backups are ACL-restricted and excluded from Git/build contexts. Restore checks manifest paths/checksums before any database changes.
+- Executed a real dump and isolated database restore: counts matched **2 users / 3 RTSP cameras / 4 recordings / 4 segments**. Fixture databases were removed; the original database and recordings were preserved. This verifies the database path, not a complete footage restore drill.
+- Fixed the bundled PostgreSQL 18 volume target. Fresh initialization and data persistence through container removal/recreation passed, including after replacing the old Go-based privilege helper with distribution `su-exec`.
+- Applied available PostgreSQL/Redis OS security updates and rebuilt their images. Redis High/Critical findings decreased **7 to 0**; PostgreSQL raw findings **42 to 35**. Scout still attributes 34 findings to the removed `gosu` binary in a base layer; its absence was verified in the final running container. Independent applicability review remains required. API remains **4 Critical / 95 High**, web **1 High**, MediaMTX **0 High/Critical**. See [all five image IDs and findings](release-evidence/server-handoff-2026-12-02.json).
+- Five Compose overlays validated, including Valkey clearing the Redis build. All PowerShell deployment scripts parse. Runtime `pip check` passed. Updated local validation services passed health checks with existing data.
+- Final HTTPS smoke passed on runtime build `46f581a`: verified TLS, login/session checks, active storage write/read, playback and MP4/MKV downloads, logout/revocation. Four retained recordings and three cameras remained visible; the temporary verification account was removed.
+- Dated source/portable packages include storage helpers, patched infrastructure images (portable), installation instructions and current evidence; they exclude private environment/TLS/database/footage. Optional AI is absent from the portable archive.
+
+Production hardware/camera/soak tests, complete footage restore/fault drills, remaining security findings and commercial approval are still open. These artifacts are staging candidates, not a claim of unrestricted production readiness.
+
 ## Storage connection and visible RTSP follow-up (2026-12-02)
 
 - Backend + AI: **147 passed in 87.61 seconds**, including six storage diagnostic/permission/error cases. Tests used a fresh workspace temporary directory because the default Windows temp directory denied access.
