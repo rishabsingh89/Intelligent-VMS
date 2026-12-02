@@ -51,7 +51,7 @@ customer host-agent installer is not yet supplied.
 
 ## Profiles and overrides
 
-Run `./scripts/start.ps1 -Profile development|small|medium|enterprise` (choose one).
+Run `./scripts/start.ps1 -Profile development|small|medium|enterprise|police-server` (choose one).
 Status/stop accept the same profile. The profile file is loaded first, then private
 installation configuration; explicit installation values take precedence. Existing
 configurations containing VMS_MAX_RECORDERS=16 retain that administrator override;
@@ -64,6 +64,23 @@ that value. The application no longer imposes a 256-camera/8-item AI batch ceili
 | small | 16 | 2 | 4 / 2 GiB |
 | medium | 64 | 4 | 8 / 8 GiB |
 | enterprise | 512 | 8 | 32 / 32 GiB |
+| police-server | No camera-count cap (0) | 4 | 8 / 8 GiB |
+
+The MP Police server profile treats 60 cameras as the initial workload, **not a
+software limit**. `VMS_MAX_ADMITTED_CAMERAS=0` disables the global active-camera
+count cap; `VMS_MAX_RECORDERS=0` disables the per-recorder process-count cap.
+Set both to zero to avoid either count ceiling. Positive values still enforce an
+administrator-selected cap; negative values fail startup. If the global value is
+unset, it inherits the per-recorder value. Existing private installation values
+override profiles and must be reviewed explicitly. The portable package template
+also defaults to zero; existing packages/configurations are not rewritten.
+
+Zero does not bypass CPU/RAM/storage pressure checks, minimum free space, camera
+network restrictions, recorder ownership locks, AI limits, or container resource
+limits. It is not an unlimited-capacity promise. The police-server allocations are
+provisional, with AI disabled pending a measured workload/GPU plan. Do not activate
+this profile on the development laptop. Confirm server specs, retention, network,
+TLS and camera bitrates, then qualify recording/viewer/AI loads on the actual host.
 
 All are unqualified allocations. Tune VMS_MAX_RECORDERS, VMS_API_WORKERS,
 VMS_API_MEMORY/CPUS/PIDS, VMS_RECORDER_MEMORY/CPUS/PIDS, VMS_MEDIA_MEMORY/CPUS,

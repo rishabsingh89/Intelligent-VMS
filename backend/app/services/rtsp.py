@@ -105,16 +105,21 @@ def update_rtsp_camera(engine, camera_id, status=None):
 
 
 def admit_rtsp_camera(engine, camera_id, limit):
-    """Serialize admission across API replicas sharing the production database."""
+    """Serialize admission across API replicas; limit=0 disables only the count cap."""
+    if limit < 0:
+        raise ValueError("Camera admission limit must be non-negative")
     with engine.begin() as connection:
         if engine.dialect.name == "postgresql":
             connection.execute(text("SELECT pg_advisory_xact_lock(1867087103)"))
         status = connection.execute(select(rtsp_cameras.c.status).where(rtsp_cameras.c.id == camera_id)).scalar_one_or_none()
         if status == "running":
             return True
-        count = connection.execute(select(func.count()).select_from(rtsp_cameras).where(rtsp_cameras.c.status == "running")).scalar_one()
-        if status is None or count >= limit:
+        if status is None:
             return False
+        if limit > 0:
+            count = connection.execute(select(func.count()).select_from(rtsp_cameras).where(rtsp_cameras.c.status == "running")).scalar_one()
+            if count >= limit:
+                return False
         connection.execute(update(rtsp_cameras).where(rtsp_cameras.c.id == camera_id).values(status="running"))
         return True
 

@@ -23,7 +23,8 @@ from backend.tests.test_retention import _seed_rtsp_segment
     ("VMS_TRUSTED_PROXY_CIDRS", "0.0.0.0/0"),
     ("VMS_NETWORK_MBPS", "nan"),
     ("VMS_NETWORK_MBPS", "inf"),
-    ("VMS_MAX_ADMITTED_CAMERAS", "0"),
+    ("VMS_MAX_ADMITTED_CAMERAS", "-1"),
+    ("VMS_MAX_RECORDERS", "-1"),
 ])
 def test_invalid_security_or_capacity_config_rejected(production_env, key, value):
     production_env.setenv(key, value)
@@ -34,6 +35,16 @@ def test_invalid_security_or_capacity_config_rejected(production_env, key, value
 def test_managed_deployment_defaults_to_production(production_env):
     production_env.delenv("VMS_ENVIRONMENT")
     assert config.load_settings()["environment"] == "production"
+
+
+@pytest.mark.parametrize("explicit_global", [False, True])
+def test_zero_camera_count_caps_are_valid_in_production(production_env, explicit_global):
+    production_env.setenv("VMS_MAX_RECORDERS", "0")
+    if explicit_global:
+        production_env.setenv("VMS_MAX_ADMITTED_CAMERAS", "0")
+    settings = config.load_settings()
+    assert settings["max_recorders"] == settings["max_admitted_cameras"] == 0
+    assert settings["resource_thresholds"] == (75, 80, 85)
 
 
 def test_docs_follow_settings_loaded_at_startup(settings, monkeypatch):

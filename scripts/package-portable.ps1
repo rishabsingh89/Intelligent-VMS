@@ -56,7 +56,7 @@ $compose = [regex]::Replace($compose,'(?ms)^  ai-worker:\r?\n.*?(?=^  redis:)','
 $compose = [regex]::Replace($compose,'(?ms)^    build:\r?\n.*?(?=^    image:)','')
 $compose = [regex]::Replace($compose,'(?m)^    build: \{[^\r\n]+\}\r?\n','')
 foreach ($source in $mapping.Keys) { $compose = [regex]::Replace($compose,[regex]::Escape($source)+'(?:@sha256:[a-f0-9]+)?',$mapping[$source]) }
-$compose = $compose.Replace('${VMS_MAX_RECORDERS:-16}','${VMS_MAX_RECORDERS:-60}')
+$compose = $compose.Replace('${VMS_MAX_RECORDERS:-16}','${VMS_MAX_RECORDERS:-0}')
 Write-Utf8 "$out/compose.production.yml" $compose
 $bundled = (Get-Content compose.bundled-db.yml -Raw).Replace('intelligent-vms-postgres:18',$mapping['intelligent-vms-postgres:18'])
 $bundled = [regex]::Replace($bundled,'(?m)^    build: \{[^\r\n]+\}\r?\n','')

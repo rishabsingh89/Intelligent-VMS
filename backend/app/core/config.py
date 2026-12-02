@@ -123,8 +123,9 @@ def load_settings():
         if not settings["camera_networks"] or any(ipaddress.ip_network(network).prefixlen == 0
                                                   for network in settings["camera_networks"]):
             raise RuntimeError("Production requires restricted camera networks")
-    if settings["max_recorders"] < 1:
-        raise RuntimeError("VMS_MAX_RECORDERS must be positive; this is an admission limit, not certified capacity")
+    for key in ("max_recorders", "max_admitted_cameras"):
+        if settings[key] < 0:
+            raise RuntimeError(f"{key} must be non-negative; 0 disables the camera-count cap, not resource guards")
     warn, reduce, block = settings["resource_thresholds"]
     if not 0 < warn < reduce < block <= 100:
         raise RuntimeError("Require 0 < resource warning < reduction < admission block <= 100")
@@ -132,7 +133,7 @@ def load_settings():
         raise RuntimeError("Invalid resource recovery hysteresis")
     if not math.isfinite(settings["resource_network_mbps"]) or settings["resource_network_mbps"] < 0 or any(k not in {"cpu", "ram", "gpu", "vram", "storage", "network"} for k in settings["resource_required_metrics"]):
         raise RuntimeError("Invalid resource monitoring configuration")
-    for key in ("max_upload_bytes", "segment_seconds", "job_timeout_seconds", "ffmpeg_threads", "max_admitted_cameras"):
+    for key in ("max_upload_bytes", "segment_seconds", "job_timeout_seconds", "ffmpeg_threads"):
         if settings[key] < 1:
             raise RuntimeError(f"{key} must be positive")
     if settings["min_free_bytes"] < 0:

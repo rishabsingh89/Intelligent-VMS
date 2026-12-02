@@ -7,7 +7,7 @@ param(
     [switch]$AiGpu,
     [switch]$Valkey,
     [switch]$DistributedRecorders,
-    [ValidateSet('development','small','medium','enterprise')][string]$Profile = 'small',
+    [ValidateSet('development','small','medium','enterprise','police-server')][string]$Profile = 'small',
     [ValidateRange(1,100)][double]$StartupBlockPercent = 85,
     [ValidateRange(1,1024)][double]$MinBuildFreeGB = 6
 )
