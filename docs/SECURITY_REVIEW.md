@@ -4,6 +4,14 @@
 
 ## Review update (2026-12-02)
 
+**Latest evidence:** [production hardening and deployment verification](PRODUCTION_READINESS.md)
+at application revision `abd202c`. Final API scan: 4 High / 0 Critical (expat and
+speex); final web scan: zero High/Critical. PostgreSQL retains 34 base-layer Go
+findings associated with removed `gosu`; runtime absence and `su-exec` replacement
+were verified. The older counts below are historical, not the current image scan.
+Package audits and hosted CI passed. Container findings and physical deployment
+qualification remain explicit release blockers.
+
 Server handoff additionally scans PostgreSQL, Redis and MediaMTX. Patched infrastructure images apply available Alpine updates. PostgreSQL's sole privilege-switch call now uses the distribution's `su-exec`; the old Go-based `gosu` binary is removed. This follows the upstream [su-exec execution model](https://github.com/ncopa/su-exec); fresh initialization and persistent-volume recreation are covered by `scripts/tests/test-postgres-storage.ps1`. Current scan results are recorded separately in the server handoff evidence, without claiming that all vulnerabilities are resolved.
 
 Latest [server handoff evidence](release-evidence/server-handoff-2026-12-02.json): API 99 High/Critical, web 1, PostgreSQL 35 raw, Redis 0 and MediaMTX 0. Redis improved from 7 and PostgreSQL from 42. PostgreSQL's 34 Go findings still identify a removed base-layer binary; runtime absence is proven, but an independent scan/applicability decision remains open. The remaining musl finding is still reported for PostgreSQL and web. No scanner finding has been silently suppressed. Optional AI and Valkey are outside this portable package and scan scope.
