@@ -4,6 +4,7 @@ import type Hls from "hls.js";
 import { api } from "./api";
 import { saveRecording, supportsSavePicker } from "./download";
 import { runSequentialBatch } from "./batch";
+import { createControlRoom } from "./controlRoom";
 import Icon from "./components/Icon";
 import LoginPage from "./components/LoginPage";
 import DashboardView from "./components/DashboardView";
@@ -195,9 +196,11 @@ function CameraFeed({
   return (
     <article
       className="camera-card"
+      aria-label={camera.name}
       style={{ "--stagger": index } as CSSProperties}
     >
       <div className="camera-screen" ref={screen}>
+        <span className="fullscreen-camera-name">{camera.name}</span>
         {camera.status === "running" && camera.source_type === "rtsp" && streamingMode === "mjpeg" ? (
           <><img ref={streamImage} className="rtsp-stream" src={`/api/cameras/${camera.id}/stream?revision=${camera.playback_revision ?? 0}`} alt={`${camera.name} live feed`} onLoad={() => setStreamError(false)} onError={() => setStreamError(true)} />{feedState !== "online" && <div className="rtsp-connecting">{feedState === "offline" ? "Camera offline · retrying" : "Connecting to camera…"}</div>}</>
         ) : camera.status === "running" && camera.source_type === "rtsp" ? (
@@ -231,7 +234,7 @@ function CameraFeed({
             >
               Snapshot
             </button>}
-            <button className="fullscreen-button" title={expanded ? "Exit fullscreen" : "Fullscreen"} aria-label={expanded ? "Exit fullscreen" : `Open ${camera.name} fullscreen`} onClick={async () => {
+            <button type="button" className="fullscreen-button" aria-pressed={expanded} title={expanded ? "Exit fullscreen" : "Fullscreen"} aria-label={expanded ? `Exit ${camera.name} fullscreen` : `Open ${camera.name} fullscreen`} onClick={async () => {
               try {
                 if (document.fullscreenElement === screen.current) await document.exitFullscreen();
                 else if (screen.current?.requestFullscreen) await screen.current.requestFullscreen();
@@ -295,6 +298,7 @@ export default function App() {
   const [cameraFilter, setCameraFilter] = useState("all");
   const [cameraLocationFilter, setCameraLocationFilter] = useState("all");
   const [gridColumns, setGridColumns] = useState("auto");
+  const [controlRoom, setControlRoom] = useState(false);
   const [cameraPage, setCameraPage] = useState(0);
   const [camerasPerPage, setCamerasPerPage] = useState<9 | 16>(9);
   const [rtspDialog, setRtspDialog] = useState(false);
@@ -352,6 +356,20 @@ export default function App() {
   const [autoAdvance, setAutoAdvance] = useState(true);
   const [batchBusy, setBatchBusy] = useState(false);
   const detailVideo = useRef<HTMLVideoElement>(null);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const controlRoomRef = useRef<ReturnType<typeof createControlRoom> | null>(null);
+  const canOpenControlRoom = !!session?.permissions.includes("camera.read") && activePage === "cameras";
+
+  useEffect(() => {
+    setControlRoom(false);
+    if (!canOpenControlRoom || !workspaceRef.current) return;
+    const controller = createControlRoom(workspaceRef.current, setControlRoom, pushToast);
+    controlRoomRef.current = controller;
+    return () => {
+      controller.dispose();
+      controlRoomRef.current = null;
+    };
+  }, [canOpenControlRoom]);
 
   function pushToast(text: string) {
     const id = Date.now() + Math.random();
@@ -871,7 +889,7 @@ export default function App() {
 
 
   return (
-    <div className={`workspace${sidebarCollapsed ? " sidebar-collapsed" : ""}${largeControls ? " large-controls" : ""}${nightWall ? " night-wall" : ""}`}>
+    <div ref={workspaceRef} className={`workspace${sidebarCollapsed ? " sidebar-collapsed" : ""}${largeControls ? " large-controls" : ""}${nightWall ? " night-wall" : ""}${controlRoom ? " control-room-mode" : ""}`}>
       <a className="skip-navigation" href="#workspace-content">Skip to main content</a>
       <aside className="sidebar">
         <Brand />
@@ -968,6 +986,7 @@ export default function App() {
             cameraPage={cameraPage}
             camerasPerPage={camerasPerPage}
             batchBusy={batchBusy}
+            controlRoom={controlRoom}
             onCameraSearchChange={setCameraSearch}
             onCameraFilterChange={setCameraFilter}
             onCameraLocationFilterChange={setCameraLocationFilter}
@@ -975,6 +994,7 @@ export default function App() {
             onCameraPageChange={setCameraPage}
             onCamerasPerPageChange={setCamerasPerPage}
             onBatchControl={(action) => void batchControlCameras(action)}
+            onToggleControlRoom={() => void controlRoomRef.current?.toggle()}
             onAcknowledgeAlert={(id) => void acknowledgeAlert(id)}
             onOpenAddCamera={() => { setError(""); setCameraName(""); setCameraLocation(""); setRtspUrl(""); setRtspPreviewUrl(""); setRtspDialog(true); }}
             renderCameraCard={(camera, index) => (

@@ -142,6 +142,7 @@ def create_app(settings=None):
     @asynccontextmanager
     async def lifespan(app):
         app.state.settings = settings or load_settings()
+        app.state.docs_enabled = app.state.settings.get("docs_enabled", internal_test_tools)
         if not app.state.settings.get("operator_password_hash"):
             app.state.settings["operator_password_hash"] = hash_password(
                 app.state.settings.get("operator_password") or app.state.settings.get("password", "")
@@ -197,20 +198,24 @@ def create_app(settings=None):
             app.state.engine.dispose()
 
     internal_test_tools = bool(settings and settings.get("internal_test_tools", False))
-    docs_enabled = (bool(settings.get("docs_enabled", internal_test_tools)) if settings is not None
-                    else os.getenv("VMS_ENABLE_DOCS", "false" if os.getenv("VMS_SCHEMA_MANAGED", "false").lower() == "true" else "true").lower() == "true")
     app = FastAPI(title="Intelligent-VMS API", lifespan=lifespan, redoc_url=None,
-                  docs_url=None,
-                  openapi_url="/openapi.json" if docs_enabled else None)
+                  docs_url=None, openapi_url=None)
 
-    if docs_enabled:
-        @app.get("/docs", include_in_schema=False)
-        def swagger_docs():
-            page = get_swagger_ui_html(openapi_url="/openapi.json", title="Intelligent-VMS API — Swagger")
-            # Keep the same write protection used by the frontend for Try it out.
-            page.body = page.body.replace(b"presets: [", b'requestInterceptor: (request) => { request.headers["X-VMS-Request"] = "1"; return request; },\n    presets: [')
-            page.headers["content-length"] = str(len(page.body))
-            return page
+    @app.get("/openapi.json", include_in_schema=False)
+    def openapi_schema(request: Request):
+        if not request.app.state.docs_enabled:
+            raise HTTPException(404, "Not found")
+        return app.openapi()
+
+    @app.get("/docs", include_in_schema=False)
+    def swagger_docs(request: Request):
+        if not request.app.state.docs_enabled:
+            raise HTTPException(404, "Not found")
+        page = get_swagger_ui_html(openapi_url="/openapi.json", title="Intelligent-VMS API — Swagger")
+        # Keep the same write protection used by the frontend for Try it out.
+        page.body = page.body.replace(b"presets: [", b'requestInterceptor: (request) => { request.headers["X-VMS-Request"] = "1"; return request; },\n    presets: [')
+        page.headers["content-length"] = str(len(page.body))
+        return page
 
     def validate_camera_source(state, url):
         if not internal_test_tools and not allowed_camera_url(url, state.settings.get("camera_networks", [])):
@@ -227,6 +232,11 @@ def create_app(settings=None):
     async def hide_validation_input(_request, _error):
         # Pydantic's default 422 includes submitted field values, including RTSP credentials.
         return JSONResponse(status_code=422, content={"detail": "Invalid request fields"})
+
+    @app.exception_handler(SQLAlchemyError)
+    async def database_unavailable(_request, _error):
+        # Database exception text can contain credentials and submitted values.
+        return JSONResponse(status_code=503, content={"detail": "Database is temporarily unavailable"})
 
     def require_operator(request: Request):
         try:
@@ -375,24 +385,27 @@ def create_app(settings=None):
             with request.app.state.engine.begin() as connection:
                 add_audit(connection, "login_failed", outcome="invalid_credentials", remote_address=address)
             raise HTTPException(401, "Incorrect username or password")
-        request.app.state.login_limiter.clear(address)
         now = time.time()
         session_id = str(uuid4())
         if password_needs_rehash(password_hash):
             password_hash = hash_password(password)
         with request.app.state.engine.begin() as connection:
-            if user["password_hash"] != password_hash:
-                connection.execute(update(users_table).where(users_table.c.id == user["id"]).values(
-                    password_hash=password_hash, updated_at=now
-                ))
-            connection.execute(update(users_table).where(users_table.c.id == user["id"]).values(
-                last_login_at=now, updated_at=now
+            # Serialize against password resets/deactivation and reject verification
+            # of credentials that changed while Argon2 was running.
+            updated = connection.execute(update(users_table).where(
+                users_table.c.id == user["id"], users_table.c.is_active.is_(True),
+                users_table.c.password_hash == user["password_hash"],
+            ).values(
+                last_login_at=now, updated_at=now, password_hash=password_hash,
             ))
+            if updated.rowcount != 1:
+                raise HTTPException(401, "Incorrect username or password")
             connection.execute(user_sessions.insert().values(
                 id=session_id, user_id=user["id"], created_at=now, expires_at=now + 8 * 3600
             ))
             add_audit(connection, "login_success", target_user_id=user["id"], remote_address=address,
                       actor_user_id=user["id"])
+        request.app.state.login_limiter.clear(address)
         response.set_cookie(COOKIE, request.app.state.signer.dumps({"session_id": session_id}),
                             httponly=True, secure=request.app.state.settings["secure_cookie"],
                             samesite="strict", max_age=8 * 3600)

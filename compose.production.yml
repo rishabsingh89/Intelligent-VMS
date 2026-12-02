@@ -1,6 +1,7 @@
 name: ${COMPOSE_PROJECT_NAME:-intelligent-vms}
 
 x-environment: &environment
+  VMS_ENVIRONMENT: production
   RECORDING_DATABASE: postgres
   POSTGRES_HOST: ${POSTGRES_HOST:?Configure an external PostgreSQL host}
   POSTGRES_PORT: ${POSTGRES_PORT:-5432}
