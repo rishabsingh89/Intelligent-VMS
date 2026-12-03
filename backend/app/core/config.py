@@ -1,16 +1,29 @@
 import os
 import ipaddress
+import math
 from pathlib import Path
 
 from dotenv import load_dotenv
 from sqlalchemy import URL
+from sqlalchemy.engine import make_url
 
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
+def env_bool(name, default=False):
+    value = os.getenv(name, str(default)).strip().lower()
+    if value not in {"true", "false"}:
+        raise RuntimeError(f"{name} must be true or false")
+    return value == "true"
+
+
 def load_settings():
     load_dotenv(ROOT / ".env", override=False)
+    schema_managed = env_bool("VMS_SCHEMA_MANAGED")
+    environment = os.getenv("VMS_ENVIRONMENT", "production" if schema_managed else "development").strip().lower()
+    if environment not in {"development", "validation", "production"}:
+        raise RuntimeError("VMS_ENVIRONMENT must be development, validation, or production")
     storage = Path(os.getenv("RECORDING_STORAGE_PATH", str(ROOT / "storage" / "recordings"))).resolve()
     username = os.getenv("VMS_OPERATOR_USERNAME", "admin").strip()
     password = os.getenv("VMS_OPERATOR_PASSWORD", "")
@@ -31,6 +44,9 @@ def load_settings():
     if not database_url:
         database_url = "sqlite:///" + (ROOT / "storage" / "recordings.db").as_posix()
     settings = {
+        "environment": environment,
+        "schema_managed": schema_managed,
+        "docs_enabled": env_bool("VMS_ENABLE_DOCS", environment == "development"),
         "internal_test_tools": False,
         "resource_thresholds": tuple(float(os.getenv("VMS_RESOURCE_" + level, default)) for level, default in
                                      (("WARN", "75"), ("REDUCE", "80"), ("BLOCK", "85"))),
@@ -39,7 +55,7 @@ def load_settings():
         "resource_network_mbps": float(os.getenv("VMS_NETWORK_MBPS", "0")),
         "resource_host_file": os.getenv("VMS_HOST_RESOURCE_FILE", ""),
         "resource_required_metrics": [v.strip() for v in os.getenv("VMS_REQUIRED_METRICS", "").split(",") if v.strip()],
-        "ai_available": os.getenv("VMS_AI_AVAILABLE", "false").lower() == "true",
+        "ai_available": env_bool("VMS_AI_AVAILABLE"),
         "max_recorders": int(os.getenv("VMS_MAX_RECORDERS", "16")),
         "camera_networks": [item.strip() for item in os.getenv("VMS_CAMERA_NETWORKS", "").split(",") if item.strip()],
         "storage": storage,
@@ -50,7 +66,7 @@ def load_settings():
         "operator_password": password,
         "operator_password_hash": password_hash,
         "session_secret": secret,
-        "secure_cookie": os.getenv("VMS_SECURE_COOKIE", "false").lower() == "true",
+        "secure_cookie": env_bool("VMS_SECURE_COOKIE"),
         "max_upload_bytes": int(os.getenv("MAX_UPLOAD_BYTES", str(20 * 1024**3))),
         "min_free_bytes": int(os.getenv("MIN_FREE_BYTES", str(1024**3))),
         "segment_seconds": int(os.getenv("RECORDING_SEGMENT_SECONDS", "1800")),
@@ -88,16 +104,34 @@ def load_settings():
     }
     if settings["mediamtx_api_url"] and not settings["mediamtx_api_password"]:
         raise RuntimeError("Set MEDIAMTX_API_PASSWORD when MEDIAMTX_API_URL is enabled")
-    for network in settings["camera_networks"]:
-        ipaddress.ip_network(network)
-    if settings["max_recorders"] < 1:
-        raise RuntimeError("VMS_MAX_RECORDERS must be positive; this is an admission limit, not certified capacity")
+    for key in ("camera_networks", "trusted_proxy_cidrs"):
+        try:
+            networks = [ipaddress.ip_network(network) for network in settings[key]]
+        except ValueError:
+            raise RuntimeError(f"Invalid {key} CIDR configuration") from None
+        if key == "trusted_proxy_cidrs" and any(network.prefixlen == 0 for network in networks):
+            raise RuntimeError("Trusted proxies must use restricted networks")
+    if environment == "production":
+        if not settings["secure_cookie"]:
+            raise RuntimeError("Production requires secure cookies (VMS_SECURE_COOKIE=true)")
+        if make_url(database_url).get_backend_name() != "postgresql":
+            raise RuntimeError("Production requires PostgreSQL")
+        if not schema_managed:
+            raise RuntimeError("Production requires managed migrations (VMS_SCHEMA_MANAGED=true)")
+        if settings["docs_enabled"]:
+            raise RuntimeError("Production must disable API documentation (VMS_ENABLE_DOCS=false)")
+        if not settings["camera_networks"] or any(ipaddress.ip_network(network).prefixlen == 0
+                                                  for network in settings["camera_networks"]):
+            raise RuntimeError("Production requires restricted camera networks")
+    for key in ("max_recorders", "max_admitted_cameras"):
+        if settings[key] < 0:
+            raise RuntimeError(f"{key} must be non-negative; 0 disables the camera-count cap, not resource guards")
     warn, reduce, block = settings["resource_thresholds"]
     if not 0 < warn < reduce < block <= 100:
         raise RuntimeError("Require 0 < resource warning < reduction < admission block <= 100")
     if not 0 <= settings["resource_hysteresis"] < warn:
         raise RuntimeError("Invalid resource recovery hysteresis")
-    if settings["resource_network_mbps"] < 0 or any(k not in {"cpu", "ram", "gpu", "vram", "storage", "network"} for k in settings["resource_required_metrics"]):
+    if not math.isfinite(settings["resource_network_mbps"]) or settings["resource_network_mbps"] < 0 or any(k not in {"cpu", "ram", "gpu", "vram", "storage", "network"} for k in settings["resource_required_metrics"]):
         raise RuntimeError("Invalid resource monitoring configuration")
     for key in ("max_upload_bytes", "segment_seconds", "job_timeout_seconds", "ffmpeg_threads"):
         if settings[key] < 1:

@@ -6,7 +6,7 @@ param(
     [switch]$AiGpu,
     [switch]$Valkey,
     [switch]$DistributedRecorders,
-    [ValidateSet('development','small','medium','enterprise')][string]$Profile = 'small'
+    [ValidateSet('development','small','medium','enterprise','police-server')][string]$Profile = 'small'
 )
 . "$PSScriptRoot/deployment-common.ps1"
 Initialize-VmsDeployment -Validation:$Validation -Profile $Profile -HostMonitor:$HostMonitor -BundledDb:$BundledDb -Ai:$Ai -AiGpu:$AiGpu -Valkey:$Valkey -DistributedRecorders:$DistributedRecorders

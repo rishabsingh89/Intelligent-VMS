@@ -14,14 +14,15 @@ def create_database(url, pool_size=5, max_overflow=5, pool_recycle=1800):
         options.update(pool_size=pool_size, max_overflow=max_overflow,
                        pool_recycle=pool_recycle, pool_timeout=15)
     engine = create_engine(url, **options)
-    if os.getenv("VMS_SCHEMA_MANAGED", "false").lower() == "true":
-        # Production migrations run once in recording-init, never in API workers.
-        return engine
     if engine.dialect.name == "sqlite":
         def configure_sqlite(connection, _):
             connection.execute("PRAGMA foreign_keys=ON")
             connection.execute("PRAGMA journal_mode=WAL")
         event.listen(engine, "connect", configure_sqlite)
+    if os.getenv("VMS_SCHEMA_MANAGED", "false").strip().lower() == "true":
+        # Production migrations run once in recording-init, never in API workers.
+        # Connection integrity settings are still required with managed schemas.
+        return engine
     metadata.create_all(engine)
     # Keep existing local databases usable until Alembic migrations are applied.
     inspector = inspect(engine)

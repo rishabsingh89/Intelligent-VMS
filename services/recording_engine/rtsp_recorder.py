@@ -430,7 +430,7 @@ def supervise(engine, settings, stopping, lease=None):
                 if camera_id not in admitted and not pressure["admit_new"]:
                     set_health(engine, camera_id, "resource_limited")
                     continue
-                if len(processes) >= max_recorders:
+                if max_recorders > 0 and len(processes) >= max_recorders:
                     if recorder_mode == "single":
                         set_health(engine, camera_id, "capacity_limited")
                     continue

@@ -142,3 +142,42 @@ def test_retention_cycle_seconds_validation(tmp_path, monkeypatch):
     monkeypatch.setenv("RETENTION_CYCLE_SECONDS", "15")
     with pytest.raises(RuntimeError, match="RETENTION_CYCLE_SECONDS"):
         load_settings()
+
+
+def test_protection_cannot_succeed_while_retention_is_unlinking(product, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError
+    from pathlib import Path
+    from threading import Event
+    from backend.app.services.recordings import set_video_protection
+
+    engine = product.app.state.engine
+    storage = product.app.state.settings["storage"]
+    video_id, path = _seed_rtsp_segment(engine, storage, age_days=10)
+    entered, release, protect_started = Event(), Event(), Event()
+    real_unlink = Path.unlink
+
+    def pause_unlink(self, missing_ok=False):
+        if self == path:
+            entered.set()
+            assert release.wait(5)
+        return real_unlink(self, missing_ok=missing_ok)
+
+    def protect():
+        protect_started.set()
+        return set_video_protection(engine, video_id, True)
+
+    monkeypatch.setattr(Path, "unlink", pause_unlink)
+    settings = {"storage": storage, "retention_days": 1, "min_free_bytes": 0, "retention_free_high_bytes": 0}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        cleanup = pool.submit(retention_cycle, engine, settings)
+        try:
+            assert entered.wait(3)
+            protection = pool.submit(protect)
+            assert protect_started.wait(2)
+            with pytest.raises(TimeoutError):
+                protection.result(timeout=0.2)
+        finally:
+            release.set()
+        assert cleanup.result(timeout=3) == 1
+        assert protection.result(timeout=3) is False
+    assert not path.exists()

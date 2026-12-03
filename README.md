@@ -1,4 +1,15 @@
-# Intelligent-VMS resource-aware source candidate
+# Intelligent-VMS — production hardening update
+
+The 2026-12-02 hardening update adds strict production configuration, login/revocation
+race protection, retention/protected-footage serialization, resilient Control Room
+fullscreen, and automated GitHub build/test/dependency checks.
+
+See [current hardening evidence and remaining release gates](docs/PRODUCTION_READINESS.md).
+This is a staging candidate, **not unconditional production approval**: outstanding
+container findings, physical-camera validation and target-server soak/fault drills
+must be closed before customer rollout. Use the [Docker deployment guide](docs/DOCKER_DEPLOYMENT.md).
+
+## Historical resource-aware source candidate
 
 See [resource profiles and scaling](docs/RESOURCE_AND_SCALING.md) and
 [current validation](docs/RESOURCE_VALIDATION.md). Laptop limits are testing

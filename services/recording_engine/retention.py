@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from threading import Event
 
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, or_, select, update
 
 from backend.app.core.config import load_settings
 from backend.app.database.session import create_database
@@ -121,14 +121,41 @@ def retention_cycle(engine, settings, dry_run=False):
             )
             return len(candidates)
 
-        # Remove filesystem segment first; only drop metadata for files successfully unlinked
-        # or already absent on disk so a transient unlink failure does not leak orphan files.
+        # Serialize protection updates and deletion on the video row BEFORE touching
+        # its files. A conditional no-op UPDATE obtains the row lock on PostgreSQL
+        # and the writer lock on SQLite, whose SELECT FOR UPDATE is a no-op.
+        # The lock is held through unlink and metadata deletion: protection either
+        # wins first (we skip), or waits and reports not-found, never false success.
         removed_ids = []
         removed_bytes = 0
         unlink_errors = 0
         for video_id, path, _created, size in candidates:
             try:
-                path.unlink(missing_ok=True)
+                with engine.begin() as connection:
+                    claimed = connection.execute(
+                        update(videos).where(
+                            videos.c.id == video_id,
+                            videos.c.status == "ready",
+                            or_(videos.c.protected.is_(False), videos.c.protected.is_(None)),
+                        ).values(protected=videos.c.protected)
+                    )
+                    if claimed.rowcount != 1:
+                        continue
+                    # RTSP indexing creates one video per completed segment.
+                    # Fail closed on changed/multi-segment metadata, and recheck
+                    # the resolved path and active marker while holding the lock.
+                    paths = connection.execute(select(segments.c.relative_path).where(
+                        segments.c.video_id == video_id,
+                    )).scalars().all()
+                    if len(paths) != 1:
+                        continue
+                    current = (storage / paths[0]).resolve()
+                    if current != path or not current.is_relative_to(rtsp_root):
+                        continue
+                    if current.parent in active_runs(storage):
+                        continue
+                    current.unlink(missing_ok=True)
+                    connection.execute(delete(videos).where(videos.c.id == video_id))
                 removed_ids.append(video_id)
                 removed_bytes += size
             except OSError:
@@ -136,14 +163,6 @@ def retention_cycle(engine, settings, dry_run=False):
                 logger.warning("Could not remove retired RTSP segment for video %s", video_id)
 
         if removed_ids:
-            with engine.begin() as connection:
-                connection.execute(
-                    delete(videos).where(
-                        videos.c.id.in_(removed_ids),
-                        videos.c.status == "ready",
-                        or_(videos.c.protected.is_(False), videos.c.protected.is_(None)),
-                    )
-                )
             add_args_outcome = f"removed_{len(removed_ids)}_errors_{unlink_errors}"
             _record_audit(engine, "storage_retention_cleanup", add_args_outcome)
             logger.info(

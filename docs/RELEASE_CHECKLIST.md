@@ -2,6 +2,12 @@
 
 **Status: NOT APPROVED for commercial rollout (Engineering candidate with server/hardware/legal gates open).**
 
+Latest 2026-12-02 update: [production hardening and deployed evidence](PRODUCTION_READINESS.md).
+Application revision `abd202c` passed 173 local Python tests, 15 frontend test entries,
+both hosted CI jobs and the updated local Docker HTTPS smoke checks. The final API
+image still has 4 High findings; the web image has none. These results supersede
+older local test/scan counts below, but do not close physical-server release gates.
+
 ## Engineering & Automated Verification Completed
 
 - [x] Final backend/AI suite: 147 passed; frontend build and six Node checks passed. Visible RTSP fields and server disk/NAS/volume configuration added with permission-protected diagnostics.

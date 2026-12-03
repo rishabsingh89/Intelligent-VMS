@@ -2,6 +2,7 @@
 services:
   recording-api:
     environment:
+      VMS_ENVIRONMENT: validation
       VMS_ENABLE_DOCS: 'true'
   validation-db:
     build: {context: ., dockerfile: infrastructure/postgres/Dockerfile}

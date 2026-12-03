@@ -42,9 +42,11 @@ def test_required_unconfigured_network_is_not_assumed_safe(tmp_path):
     assert not snapshot["admit_new"]
 
 
-def test_api_pressure_denies_new_start_but_keeps_existing_recording(product):
+@pytest.mark.parametrize("limit", [0, 16])
+def test_api_pressure_denies_new_start_but_keeps_existing_recording(product, limit):
     from backend.app.services.rtsp import update_rtsp_camera, get_rtsp_camera
     headers = {"X-VMS-Request": "1"}
+    product.app.state.settings["max_admitted_cameras"] = limit
     camera = product.post("/api/cameras/rtsp", json={"name":"Gate", "url":"rtsp://192.168.50.10/live"}, headers=headers).json()
     product.app.state.resource_guard = SimpleNamespace(snapshot=lambda: {"admit_new":False,"optional_processing":False,"level":"block"})
     product.app.state.stream_hub = SimpleNamespace(start=lambda _:None,stop=lambda _:None,status=lambda _:"online",close=lambda:None)
@@ -54,6 +56,48 @@ def test_api_pressure_denies_new_start_but_keeps_existing_recording(product):
     assert product.post(f"/api/cameras/{camera['id']}/start", headers=headers).status_code == 200
     assert get_rtsp_camera(product.app.state.engine,camera["id"])["status"] == "running"
     assert product.get("/api/resource-status").json()["level"] == "block"
+
+
+def test_zero_count_cap_admits_more_than_sixty_cameras(product):
+    from backend.app.services.rtsp import admit_rtsp_camera, create_rtsp_camera
+
+    engine = product.app.state.engine
+    ids = [create_rtsp_camera(engine, product.app.state.settings["session_secret"],
+                              str(i), "", "rtsp://192.168.50.10/live") for i in range(65)]
+    for camera_id in ids[:-1]:
+        assert admit_rtsp_camera(engine, camera_id, 0)
+    assert not admit_rtsp_camera(engine, ids[-1], 60)
+    assert not admit_rtsp_camera(engine, "missing", 0)
+    with pytest.raises(ValueError):
+        admit_rtsp_camera(engine, ids[-1], -1)
+    product.app.state.settings["max_admitted_cameras"] = 0
+    product.app.state.resource_guard = SimpleNamespace(snapshot=lambda: {"admit_new": True})
+    product.app.state.stream_hub = SimpleNamespace(start=lambda _: None, status=lambda _: "online", close=lambda: None)
+    assert product.post(f"/api/cameras/{ids[-1]}/start", headers={"X-VMS-Request": "1"}).status_code == 200
+
+
+@pytest.mark.parametrize("limit,pressure,low_storage,expected", [
+    (0, False, False, 65), (60, False, False, 60),
+    (0, True, False, 0), (0, False, True, 0),
+])
+def test_recorder_optional_count_cap_preserves_resource_guards(monkeypatch, tmp_path, limit, pressure, low_storage, expected):
+    class Stop:
+        done = False
+        def is_set(self): return self.done
+        def wait(self, _): self.done = True
+
+    wanted = {f"camera-{i}" for i in range(65)}
+    monkeypatch.setattr(rtsp_recorder, "running_cameras", Mock(side_effect=[set(), wanted]))
+    monkeypatch.setattr(rtsp_recorder, "ResourceGuard", lambda _: SimpleNamespace(snapshot=lambda: {"admit_new": not pressure}))
+    monkeypatch.setattr(rtsp_recorder, "recover_completed_segments", lambda *a: None)
+    monkeypatch.setattr(rtsp_recorder, "set_health", lambda *a: None)
+    monkeypatch.setattr(rtsp_recorder.shutil, "disk_usage", lambda _: SimpleNamespace(free=0 if low_storage else 100))
+    start = Mock(return_value={})
+    monkeypatch.setattr(rtsp_recorder, "start_recorder", start)
+    stop = Mock()
+    monkeypatch.setattr(rtsp_recorder, "stop_recorder", stop)
+    rtsp_recorder.supervise(None, dict(storage=tmp_path, min_free_bytes=1, max_recorders=limit), Stop())
+    assert start.call_count == stop.call_count == expected
 
 
 def test_pressure_does_not_stop_existing_recorder(monkeypatch, tmp_path):

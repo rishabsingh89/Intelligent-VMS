@@ -1,7 +1,7 @@
 param(
     [switch]$Check,
     [switch]$Verify,
-    [ValidateSet('development','small','medium','enterprise')][string]$Profile = 'development'
+    [ValidateSet('development','small','medium','enterprise','police-server')][string]$Profile = 'development'
 )
 
 . "$PSScriptRoot/deployment-common.ps1"
