@@ -56,7 +56,7 @@
 .connection-chip::before { content:''; width:5px; height:5px; border-radius:50%; background:currentColor; }
 .connection-chip.online { color:#216b50; background:#edf8f1; border-color:#b4d6c3; }
 .connection-chip.offline { color:#a13a3a; background:#fff0ef; border-color:#e4bbbb; }
-.connection-chip.connecting,.connection-chip.reconnecting { color:#8c651d; background:#fff8e8; border-color:#e1cf9d; }
+.connection-chip.connecting,.connection-chip.reconnecting,.connection-chip.waiting { color:#8c651d; background:#fff8e8; border-color:#e1cf9d; }
 .operator-shortcuts { margin-top:20px; display:grid; gap:9px; }
 .operator-shortcuts button { display:flex; gap:12px; align-items:center; background:white; border:1px solid #d4dfe9; padding:16px; text-align:left; color:#254565; border-radius:8px; }
 .operator-shortcuts span { flex:1; font-size:13px; font-weight:600; }

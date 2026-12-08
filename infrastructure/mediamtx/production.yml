@@ -1,6 +1,9 @@
 logLevel: warn
 rtsp: true
 rtspTransports: [tcp]
+readTimeout: 20s
+writeTimeout: 20s
+writeQueueSize: 2048
 rtmp: false
 srt: false
 api: true

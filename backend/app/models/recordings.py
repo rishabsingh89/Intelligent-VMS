@@ -61,6 +61,14 @@ rtsp_cameras = Table(
     Column("last_frame_at", Float),
 )
 
+camera_source_approvals = Table(
+    "camera_source_approvals", metadata,
+    Column("camera_id", String(36), ForeignKey("rtsp_cameras.id", ondelete="CASCADE"), primary_key=True),
+    Column("source_digest", String(64), primary_key=True),
+    Column("approved_by", String(36), nullable=False),
+    Column("approved_at", Float, nullable=False),
+)
+
 camera_ai = Table(
     "camera_ai", metadata,
     Column("camera_id", String(36), primary_key=True),

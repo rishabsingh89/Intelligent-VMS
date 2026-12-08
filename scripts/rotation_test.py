@@ -9,6 +9,7 @@ import argparse
 import getpass
 import http.cookiejar
 import json
+import math
 import ssl
 import sys
 import time
@@ -37,7 +38,9 @@ class ApiClient:
             req_headers.update(headers)
         req = urllib.request.Request(self.base_url + path, data=body, method=method, headers=req_headers)
         with self.opener.open(req, timeout=15) as resp:
-            raw = resp.read()
+            # Our playback probes request 1024 bytes. Read one extra to detect
+            # oversized responses without downloading a recording if Range is ignored.
+            raw = resp.read(1025) if "Range" in req_headers else resp.read()
             if expect_json:
                 return resp.status, json.loads(raw)
             return resp.status, raw
@@ -68,6 +71,9 @@ def main():
 
     if args.quick:
         args.segment_seconds = 60
+    if (args.segment_seconds <= 0 or not math.isfinite(args.timeout_factor) or args.timeout_factor < 1
+            or not math.isfinite(args.max_gap_seconds) or not 0 <= args.max_gap_seconds < args.segment_seconds):
+        parser.error("Use positive segment seconds, finite timeout factor >= 1, and 0 <= max gap < segment seconds")
 
     cfg = dotenv_values(args.env_file) if args.env_file and args.env_file.exists() else {}
     api_url = args.api_url or (f"https://localhost:{cfg['VMS_HTTPS_PORT']}" if cfg.get("VMS_HTTPS_PORT") else "https://localhost:8443")
@@ -100,18 +106,33 @@ def main():
         camera_id = running[0]["id"]
         print(f"Monitoring camera: {running[0].get('name')} ({camera_id})")
 
+    # Snapshot IDs so existing recordings cannot qualify as newly completed.
+    _, baseline = client.request(f"/api/videos?limit=100&camera_id={camera_id}")
     started_at = time.time()
+    started = time.monotonic()
     wait_seconds = int(args.segment_seconds * 2 * args.timeout_factor + 120)
-    print(f"Target segment_seconds={args.segment_seconds} ({'quick dev override' if args.segment_seconds < 1800 else 'production 30-minute boundary'})")
+    print(f"Target segment_seconds={args.segment_seconds} ({'production 30-minute boundary' if args.segment_seconds == 1800 else 'non-production interval'})")
     print(f"Waiting up to {wait_seconds}s for at least 2 newly completed segments...")
 
-    seen = set()
+    seen = {item["id"] for item in baseline}
     completed = []
     live_checks = []
-    while time.time() - started_at < wait_seconds:
-        _, items = client.request(f"/api/videos?limit=25&camera_id={camera_id}")
+    failures = []
+    while time.monotonic() - started < wait_seconds:
+        try:
+            _, items = client.request(f"/api/videos?limit=100&camera_id={camera_id}")
+        except Exception as error:
+            failures.append(f"Recording poll failed: {type(error).__name__}")
+            break
         for item in items:
-            if item["id"] not in seen and item.get("status") == "ready" and item.get("created_at", 0) >= started_at - 5:
+            stamp = item.get("created_at")
+            if item["id"] in seen or item.get("status") != "ready":
+                continue
+            if not isinstance(stamp, (int, float)) or not math.isfinite(stamp) or stamp > time.time() + 5:
+                failures.append(f"Invalid completion timestamp for {item['id']}")
+                seen.add(item["id"])
+                continue
+            if stamp >= started_at - 5:
                 seen.add(item["id"])
                 completed.append(item)
                 print(f"  Completed segment #{len(completed)}: {item['filename']} duration={item.get('duration_seconds')}s bytes={item.get('bytes')}")
@@ -124,46 +145,68 @@ def main():
             break
         time.sleep(15)
 
-    failures = []
     completed.sort(key=lambda item: item["created_at"])
     if len(completed) < 2:
         failures.append(f"Expected >= 2 completed segments, observed {len(completed)}")
 
     playback_checks = []
     for item in completed:
-        if (item.get("duration_seconds") or 0) <= 0 or item.get("bytes", 0) < 1024:
+        duration = item.get("duration_seconds")
+        if (not isinstance(duration, (int, float)) or not math.isfinite(duration)
+                or abs(duration - args.segment_seconds) > args.max_gap_seconds
+                or not isinstance(item.get("bytes"), (int, float)) or item["bytes"] < 1024
+                or item.get("segment_seconds") != args.segment_seconds
+                or item.get("camera_id") != camera_id):
             failures.append(f"Invalid segment metadata for {item['id']}")
-        _, detail = client.request(f"/api/videos/{item['id']}")
-        segs = detail.get("segments", [])
-        if not segs:
-            failures.append(f"Recording {item['id']} has no playable segments")
-            continue
-        seg_url = segs[0]["playback_url"]
-        status_code, sample = client.request(seg_url, headers={"Range": "bytes=0-1023"}, expect_json=False)
-        ok = status_code == 206 and len(sample) > 0
-        playback_checks.append({"video_id": item["id"], "status": status_code, "bytes": len(sample), "ok": ok})
-        if not ok:
-            failures.append(f"Playback range check failed for {seg_url} (status={status_code})")
+        try:
+            _, detail = client.request(f"/api/videos/{item['id']}")
+            segs = detail.get("segments", [])
+            if not segs:
+                failures.append(f"Recording {item['id']} has no playback segments")
+            for seg in segs:
+                seg_url = seg["playback_url"]
+                for byte_range in ("bytes=0-1023", "bytes=-1024"):
+                    status_code, sample = client.request(seg_url, headers={"Range": byte_range}, expect_json=False)
+                    ok = status_code == 206 and len(sample) == 1024
+                    playback_checks.append({"video_id": item["id"], "range": byte_range,
+                                            "status": status_code, "bytes": len(sample), "ok": ok})
+                    if not ok:
+                        failures.append(f"Playback range check failed for {item['id']} (status={status_code})")
+        except Exception as error:
+            failures.append(f"Playback check failed for {item['id']}: {type(error).__name__}")
 
     gaps = []
     for prev, nxt in zip(completed, completed[1:]):
+        duration = nxt.get("duration_seconds")
+        if not isinstance(duration, (int, float)) or not math.isfinite(duration):
+            continue  # Already recorded as invalid metadata above.
         prev_end = prev["created_at"]
-        nxt_start_est = nxt["created_at"] - (nxt.get("duration_seconds") or 0)
+        nxt_start_est = nxt["created_at"] - duration
         gap = nxt_start_est - prev_end
         gaps.append(round(gap, 2))
-        if abs(gap) > args.max_gap_seconds:
+        if not math.isfinite(gap) or abs(gap) > args.max_gap_seconds:
             failures.append(f"Timeline gap/skew {gap:.2f}s exceeded {args.max_gap_seconds}s")
 
+    if not live_checks or not all(live_checks):
+        failures.append("Live HLS playlist check failed during rotation observation")
+
     result = {
-        "mode": "production_1800s_rotation" if args.segment_seconds >= 1800 else "quick_non_production_override",
+        "mode": "production_1800s_rotation" if args.segment_seconds == 1800 else "non_production_interval",
         "segment_seconds": args.segment_seconds,
         "camera_id": camera_id,
-        "segments_verified": len(completed),
+        "segments_observed": len(completed),
+        "segments_verified": len(completed) if not failures else 0,
         "playback_checks": playback_checks,
         "estimated_gaps_seconds": gaps,
-        "live_hls_independent": any(live_checks),
+        "live_hls_independent": bool(live_checks) and all(live_checks),
+        "live_checks": live_checks,
+        "continuity_basis": "Estimated from file modification time minus probed duration; not capture timestamps",
+        "frame_continuity_verified": False,
+        "playback_decoded": False,
+        "evidence_scope": "Metadata, estimated gaps, HTTP byte ranges and playlist availability only",
+        "production_1800s_checks_passed": not failures and args.segment_seconds == 1800,
         "failures": failures,
-        "passed": len(failures) == 0 and args.segment_seconds >= 1800,
+        "passed": not failures,
     }
     if args.report:
         args.report.write_text(json.dumps(result, indent=2))

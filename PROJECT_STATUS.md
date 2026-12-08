@@ -1,3 +1,27 @@
+## Operator workflows in review Docker images (2026-12-03)
+
+- Implemented personal saved layouts, bookmarks, server-side recording search and
+  weekly timezone-aware recording schedules across API/recorder/frontend. Search
+  `processing` is exact; omit status for All. Schedules do not stop live view.
+- Alembic head is `0008_recording_policy`, following `0007_operator_workflows` and
+  `0006_retention_workers`. SQLite fresh-install, upgrade/idempotence and evidence
+  preservation tests pass. PostgreSQL 18 smoke subsequently passed after memory
+  became available, including the concurrent max-20 layout constraint.
+- Final combined Python suite: 310 passed plus 61 subtests. Frontend: 16 Node test
+  entries and TypeScript/Vite build passed. Real-API browser smoke verified layout,
+  bookmark and schedule persistence with isolated synthetic data.
+- API and web `review-20261203` images now include these additions. Generated
+  codec fixtures and exact-image H.264/HEVC synthetic RTSP checks pass. A mapped
+  TLS-port redirect defect was reproduced and fixed; authenticated HLS passes.
+  Isolated Docker acceptance passed: TLS/auth, recording/HLS, operator workflows,
+  schedule stop/resume, takeover/restart recovery and DB/footage backup/restore.
+  This used synthetic streams and 10-second segments, not a camera-capacity soak.
+  Production rollout
+  remains blocked by security findings and physical-camera/load/soak qualification.
+  No customer database, footage or live deployment was modified.
+- Details: [product research and workflow guide](docs/PRODUCT_RESEARCH.md),
+  [production readiness and codec boundaries](docs/PRODUCTION_READINESS.md).
+
 ## Swagger and alert polling deployed (2026-11-30; supersedes pending deployment)
 
 - Background updater completed successfully with unchanged 6 GiB build admission and 85% startup guards. API and web images rebuilt; existing development-profile validation deployment restarted with retained volumes. No AI image rebuilt.

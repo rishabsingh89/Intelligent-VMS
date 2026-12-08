@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { Camera, CameraAlert, Recording } from "../api";
 import Icon from "./Icon";
+import type { CameraSample } from "./CameraLiveTrend";
 import CameraStatusChart from "./CameraStatusChart";
 
 type PageTarget =
@@ -12,6 +13,7 @@ type PageTarget =
   | "settings";
 
 type DashboardViewProps = {
+  samples: CameraSample[];
   cameras: Camera[];
   recordings: Recording[];
   alerts: CameraAlert[];
@@ -28,6 +30,7 @@ type DashboardViewProps = {
 };
 
 export default function DashboardView({
+  samples,
   cameras,
   recordings,
   alerts,
@@ -122,7 +125,7 @@ export default function DashboardView({
           <span className="launcher-icon"><Icon name={canReadCameras ? "management" : "settings"} /></span>
           <span className="launcher-copy">
             <strong>{canReadCameras ? "Manage Cameras" : "Settings"}</strong>
-            <small>{canReadCameras ? "Add, start, or stop cameras" : "Adjust screen and button size"}</small>
+            <small>{canReadCameras ? "Add cameras and edit connections" : "Adjust screen and button size"}</small>
           </span>
           <span className="launcher-meta">{canReadCameras ? `${onlineCount} Online` : "Open"}</span>
         </button>
@@ -186,7 +189,7 @@ export default function DashboardView({
 
 
 
-      {canReadCameras && <CameraStatusChart cameras={cameras} loaded={dataLoaded} stale={!!refreshError} />}
+      {canReadCameras && <CameraStatusChart samples={samples} loaded={dataLoaded} stale={!!refreshError} />}
     </div>
   );
 }

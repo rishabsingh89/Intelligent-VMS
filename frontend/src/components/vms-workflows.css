@@ -1,0 +1,42 @@
+.vms-workflow {
+  margin: 16px 0;
+  padding: 18px;
+  border: 1px solid var(--border, #d6dce5);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  color: #24334a;
+  min-width: 0;
+}
+.vms-workflow h2, .vms-workflow h3 { margin: 0 0 10px; }
+.vms-workflow p { margin: 10px 0; line-height: 1.5; }
+.vms-workflow label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; min-width: 0; }
+.vms-workflow input, .vms-workflow textarea, .vms-workflow select {
+  box-sizing: border-box; min-width: 0; width: 100%; padding: 9px 10px;
+  border: 1px solid #b8c4d2; border-radius: 6px; background: #fff; color: #172b45; font: inherit;
+}
+.vms-workflow button { white-space: normal; }
+.vms-workflow :focus-visible { outline: 3px solid #087ca7; outline-offset: 2px; }
+.vms-workflow fieldset { min-width: 0; margin: 12px 0; padding: 12px; border: 1px solid #c8d2df; border-radius: 8px; }
+.vms-workflow fieldset > label { margin-bottom: 12px; }
+.vms-workflow legend { padding: 0 5px; font-weight: 600; }
+.vms-workflow small { display: block; line-height: 1.5; color: #526176; }
+.vms-workflow fieldset > button { margin: 12px 8px 0 0; }
+.vms-workflow-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 12px 0; }
+.vms-workflow-row > label { flex: 1 1 160px; }
+.vms-workflow-list { list-style: none; padding: 0; margin: 12px 0; }
+.vms-workflow-list li { display: flex; align-items: start; gap: 8px; margin: 8px 0; }
+.vms-workflow .vms-bookmark { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 6px; text-align: left; overflow-wrap: anywhere; }
+.vms-bookmark small { white-space: pre-wrap; }
+.vms-weekdays { display: flex; flex-wrap: wrap; gap: 14px; }
+.vms-workflow .vms-weekdays label { flex-direction: row; align-items: center; }
+.vms-workflow .vms-weekdays input { width: 18px; height: 18px; }
+.vms-workflow .vms-inline-check { flex-direction: row; align-items: center; }
+.vms-workflow .vms-inline-check input { width: 18px; height: 18px; }
+.vms-workflow-notice { padding: 12px; background: #fff3cd; border-radius: 6px; color: #624900; }
+.vms-workflow :disabled { opacity: .65; cursor: not-allowed; }
+@media (max-width: 600px) {
+  .vms-workflow { padding: 12px; }
+  .vms-workflow-row > label { flex-basis: 100%; }
+}
+
+.directory-actions .directory-delete { color: #a52626; border-color: #dbb1b1; }

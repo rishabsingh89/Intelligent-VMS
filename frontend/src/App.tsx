@@ -1,18 +1,33 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
-import type Hls from "hls.js";
+import { attachLivePreview } from "./livePreview";
 import { api } from "./api";
 import { saveRecording, supportsSavePicker } from "./download";
-import { runSequentialBatch } from "./batch";
 import { createControlRoom } from "./controlRoom";
 import Icon from "./components/Icon";
+import CameraSourceFields, { cameraSources } from "./components/CameraSourceFields";
 import LoginPage from "./components/LoginPage";
 import DashboardView from "./components/DashboardView";
 import LiveCamerasView from "./components/LiveCamerasView";
+import PersistentLiveView from "./components/PersistentLiveView";
+import { recordingStatus } from "./components/recordingStatus";
 import SystemMonitor from "./components/SystemMonitor";
 import StorageSettings from "./components/StorageSettings";
+import type { CameraSample } from "./components/CameraLiveTrend";
+import { recordingSearchQuery } from "./components/vmsWorkflows";
 import { AlertReview, CameraDirectory } from "./components/OperationsPanels";
 import { startPolling } from "./poll";
+import { createPortal } from "react-dom";
+import SavedLayouts from "./components/SavedLayouts";
+import RecordingBookmarks from "./components/RecordingBookmarks";
+import ToolDialog, { useDialogFocus } from "./components/ToolDialog";
+import AccountSessions from "./components/AccountSessions";
+import RecordingIntegrity from "./components/RecordingIntegrity";
+import PlaybackReview from "./components/PlaybackReview";
+import { useBookmarkPlayback } from "./components/bookmarkPlayback";
+import { layoutCameras } from "./components/vmsWorkflows";
+import type { PersonalLayout } from "./components/vmsWorkflows";
+import "./components/investigation-tools.css";
 import type { AccessRole, AuditEvent, Camera, CameraAlert, DetectionResult, Recording, RecordingDetail, Segment, Session, UserAccount } from "./api";
 
 type UserDialog = {
@@ -41,25 +56,19 @@ function Brand() {
 function CameraFeed({
   camera,
   index = 0,
-  onControl,
-  onRemove,
-  onSnapshot,
-  onToggleAI,
-  canManage,
+  onNotice,
   sampleIntervalMs,
   alertCount,
   streamingMode,
+  visible,
 }: {
   camera: Camera & { playback_revision?: number };
   index?: number;
-  onControl: (action: "start" | "stop" | "restart") => void;
-  onRemove: () => void;
-  onSnapshot: (message: string) => void;
-  onToggleAI: () => void;
-  canManage: boolean;
+  onNotice: (message: string) => void;
   sampleIntervalMs: number;
   alertCount: number;
   streamingMode: "mediamtx" | "mjpeg";
+  visible: boolean;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const streamImage = useRef<HTMLImageElement>(null);
@@ -67,10 +76,17 @@ function CameraFeed({
   const [expanded, setExpanded] = useState(false);
   const [streamError, setStreamError] = useState(false);
   const [streamRetry, setStreamRetry] = useState(0);
+  const [previewMessage, setPreviewMessage] = useState("");
   const [aiResult, setAiResult] = useState<DetectionResult | null>(null);
   const [aiError, setAiError] = useState("");
-  const feedState = camera.status === "stopped" ? "stopped"
-    : (streamError ? "error" : camera.connection_status ?? "connecting");
+  const feedState = camera.status === "pending" ? "waiting" : camera.status !== "running" ? "stopped"
+    : (streamError ? "reconnecting" : camera.connection_status ?? "connecting");
+
+  useEffect(() => {
+    // Some browsers pause an offscreen video. Resume its existing player,
+    // without recreating the connection when the operator returns to Live View.
+    if (visible) void video.current?.play().catch(() => {});
+  }, [visible]);
 
   useEffect(() => {
     setStreamError(false);
@@ -78,46 +94,22 @@ function CameraFeed({
   }, [camera.id, camera.status, camera.playback_revision]);
 
   useEffect(() => {
+    if (!streamError || streamingMode !== "mjpeg" || camera.status !== "running") return;
+    const retry = window.setTimeout(() => {
+      setStreamError(false);
+      setStreamRetry(current => current + 1);
+    }, 4000);
+    return () => window.clearTimeout(retry);
+  }, [streamError, streamingMode, camera.status]);
+
+  useEffect(() => {
     if (camera.source_type !== "rtsp" || streamingMode !== "mediamtx" || camera.status !== "running" || !video.current) return;
-    const player = video.current;
-    const streamName = camera.has_substream && !expanded ? `${camera.id}-preview` : camera.id;
-    const source = `/live/${streamName}/index.m3u8`;
-    let hls: Hls | null = null;
-    let retryTimer: number | undefined;
-    let cancelled = false;
-    const retry = () => {
-      if (retryTimer || cancelled) return;
-      setStreamError(true);
-      retryTimer = window.setTimeout(() => setStreamRetry((value) => value + 1), 3000);
-    };
-    if (player.canPlayType("application/vnd.apple.mpegurl")) {
-      player.src = source;
-      player.addEventListener("error", retry, { once: true });
-    } else {
-      void import("hls.js").then(({ default: HlsPlayer }) => {
-        if (cancelled) return;
-        if (!HlsPlayer.isSupported()) { retry(); return; }
-        hls = new HlsPlayer({ enableWorker: true, lowLatencyMode: true, maxBufferLength: 4 });
-        hls.loadSource(source);
-        hls.attachMedia(player);
-        hls.on(HlsPlayer.Events.ERROR, (_event, data) => {
-          if (data.fatal) retry();
-        });
-        void player.play().catch(() => {});
-      }).catch(() => {
-        if (!cancelled) retry();
-      });
-    }
-    if (player.src) void player.play().catch(() => {});
-    return () => {
-      cancelled = true;
-      window.clearTimeout(retryTimer);
-      player.removeEventListener("error", retry);
-      hls?.destroy();
-      player.removeAttribute("src");
-      player.load();
-    };
-  }, [camera.id, camera.source_type, camera.status, camera.has_substream, camera.playback_revision, streamRetry, expanded, streamingMode]);
+    const main = camera.id;
+    const sub = main + "-preview";
+    const paths = !camera.has_substream ? [main] : expanded ? [main, sub] : [sub, main];
+    setPreviewMessage("Connecting to camera…");
+    return attachLivePreview(video.current, paths, setPreviewMessage);
+  }, [camera.id, camera.source_type, camera.status, camera.has_substream, camera.playback_revision, expanded, streamingMode]);
 
   useEffect(() => {
     const onFullscreen = () => setExpanded(document.fullscreenElement === screen.current);
@@ -168,31 +160,6 @@ function CameraFeed({
     };
   }, [camera.ai_enabled, camera.connection_status, camera.id, camera.source_type, camera.status, camera.playback_revision, sampleIntervalMs, streamingMode]);
 
-  function captureSnapshot() {
-    const el = video.current;
-    if (!el || !el.videoWidth || !el.videoHeight) {
-      onSnapshot("Wait for video frame to load before capturing snapshot.");
-      return;
-    }
-    try {
-      const canvas = document.createElement("canvas");
-      canvas.width = el.videoWidth;
-      canvas.height = el.videoHeight;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      ctx.drawImage(el, 0, 0, canvas.width, canvas.height);
-      const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-      const safeName = camera.name.replace(/[^a-z0-9_-]+/gi, "-").toLowerCase();
-      const link = document.createElement("a");
-      link.download = `${safeName}-${stamp}.png`;
-      link.href = canvas.toDataURL("image/png");
-      link.click();
-      onSnapshot(`Snapshot saved for ${camera.name}`);
-    } catch {
-      onSnapshot("Snapshot unavailable for this video stream.");
-    }
-  }
-
   return (
     <article
       className="camera-card"
@@ -202,14 +169,14 @@ function CameraFeed({
       <div className="camera-screen" ref={screen}>
         <span className="fullscreen-camera-name">{camera.name}</span>
         {camera.status === "running" && camera.source_type === "rtsp" && streamingMode === "mjpeg" ? (
-          <><img ref={streamImage} className="rtsp-stream" src={`/api/cameras/${camera.id}/stream?revision=${camera.playback_revision ?? 0}`} alt={`${camera.name} live feed`} onLoad={() => setStreamError(false)} onError={() => setStreamError(true)} />{feedState !== "online" && <div className="rtsp-connecting">{feedState === "offline" ? "Camera offline · retrying" : "Connecting to camera…"}</div>}</>
+          <><img ref={streamImage} className="rtsp-stream" src={`/api/cameras/${camera.id}/stream?revision=${camera.playback_revision ?? 0}&retry=${streamRetry}`} alt={`${camera.name} live feed`} onLoad={() => setStreamError(false)} onError={() => setStreamError(true)} />{feedState !== "online" && <div className="rtsp-connecting">{feedState === "offline" || feedState === "reconnecting" ? "Camera offline · retrying" : "Connecting to camera…"}</div>}</>
         ) : camera.status === "running" && camera.source_type === "rtsp" ? (
-          <><video ref={video} className="rtsp-stream" autoPlay muted playsInline onPlaying={() => setStreamError(false)} />{feedState !== "online" && <div className="rtsp-connecting">{feedState === "offline" ? "Camera offline · retrying" : feedState === "reconnecting" ? "Reconnecting to camera…" : feedState === "error" ? "Preview unavailable · retrying" : "Connecting to camera…"}</div>}</>
+          <><video ref={video} className="rtsp-stream" autoPlay muted playsInline />{previewMessage && <div className="rtsp-connecting">{previewMessage}</div>}</>
         ) : (
           <div className="camera-placeholder">
             <span className="camera-placeholder-icon">◉</span>
-            <strong>{camera.status === "stopped" ? "Camera Stopped" : "No Video Feed"}</strong>
-            <small>{camera.status === "stopped" ? "Press Start to watch live" : (camera.location || "RTSP Camera")}</small>
+            <strong>{camera.status === "pending" ? "Waiting for resources" : camera.status === "deleting" ? "Removal pending" : "No Video Feed"}</strong>
+            <small>{camera.status === "pending" ? camera.admission_reason || "Will connect automatically when resources are available" : camera.status === "stopped" ? "Check the connection in Camera settings" : (camera.location || "RTSP Camera")}</small>
           </div>
         )}
         {camera.ai_enabled && aiResult && <svg className="detection-overlay" viewBox={`0 0 ${aiResult.width} ${aiResult.height}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`${aiResult.detections.length} detected objects`}>
@@ -221,30 +188,16 @@ function CameraFeed({
             </g>;
           })}
         </svg>}
-        <span className={`camera-live ${feedState}`}>
-          <i /> {feedState === "online" ? "ONLINE" : feedState === "stopped" ? "STOPPED" : feedState === "offline" ? "OFFLINE" : "CONNECTING"}
-        </span>
         {camera.status === "running" && (
-          <>
-            {streamingMode === "mediamtx" && <button
-              type="button"
-              className="snapshot-button"
-              title="Capture PNG snapshot"
-              onClick={captureSnapshot}
-            >
-              Snapshot
-            </button>}
             <button type="button" className="fullscreen-button" aria-pressed={expanded} title={expanded ? "Exit fullscreen" : "Fullscreen"} aria-label={expanded ? `Exit ${camera.name} fullscreen` : `Open ${camera.name} fullscreen`} onClick={async () => {
               try {
                 if (document.fullscreenElement === screen.current) await document.exitFullscreen();
                 else if (screen.current?.requestFullscreen) await screen.current.requestFullscreen();
-                else onSnapshot("Fullscreen is not supported by this browser.");
-              } catch { onSnapshot("Fullscreen could not open. Try again or use a supported browser."); }
+                else onNotice("Fullscreen is not supported by this browser.");
+              } catch { onNotice("Fullscreen could not open. Try again or use a supported browser."); }
             }}>
               ⛶
             </button>
-            {camera.source_type === "rtsp" && streamingMode === "mediamtx" && <button className="webrtc-button" type="button" title="Open low-latency WebRTC view" onClick={() => window.open(`/live-webrtc/${camera.id}`, "_blank", "noopener,noreferrer")}>WebRTC ↗</button>}
-          </>
         )}
         {camera.ai_enabled && <span className="ai-indicator">{aiError || (aiResult ? `AI ON · ${aiResult.detections.length} objects` : "Awaiting AI results")}</span>}
         {alertCount > 0 && <span className="camera-alert-indicator">{alertCount} alert{alertCount === 1 ? "" : "s"} to review</span>}
@@ -253,19 +206,8 @@ function CameraFeed({
         <div>
           <strong>{camera.name}</strong>
           <small>{camera.location || "No station set"}</small>
-          <small>{camera.status === "stopped" ? "Recording: Off" : camera.recording_status === "online" ? "Recording: Saving" : "Recording: Waiting"}</small>
+          <small>Recording: {recordingStatus(camera.recording_status, camera.status)}</small>
         </div>
-      </div>
-      <div className="camera-card-actions">
-        {camera.status === "running" && <a className="camera-recordings-link" href={`?view=live&camera=${encodeURIComponent(camera.id)}`} target="_blank" rel="noopener noreferrer" aria-label={`Open live video for ${camera.name} in a new tab`}>Open live video &#8599;</a>}
-        {canManage && (camera.status === "running" ? (
-          <button className="secondary" onClick={() => onControl("stop")}>Stop</button>
-        ) : (
-          <button className="secondary" onClick={() => onControl("start")}>Start</button>
-        ))}
-        {canManage && <button className="text-button" onClick={() => onControl("restart")}>Restart</button>}
-        {canManage && camera.ai_available && <button className="text-button" onClick={onToggleAI}>{camera.ai_enabled ? "Alerts: ON" : "Alerts: OFF"}</button>}
-        {canManage && <button className="remove-camera" onClick={onRemove} title="Delete camera" aria-label={`Delete ${camera.name}`}>×</button>}
       </div>
     </article>
   );
@@ -273,7 +215,18 @@ function CameraFeed({
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
+  // Presentation only: match browser-tab branding to the currently visible screen.
+  useEffect(() => {
+    document.title = session ? "Eyroviz Technologies | Camera Management" : "MP Police | Camera Control Room";
+    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (icon) {
+      icon.href = session ? "/branding/eyroviz.svg" : "/branding/mp-police.png";
+      icon.type = session ? "image/svg+xml" : "image/png";
+    }
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", session ? "#142d49" : "#17385d");
+  }, [session]);
   const [checking, setChecking] = useState(true);
+  const initialSignOut = useRef<Promise<unknown> | null>(null);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -281,6 +234,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [recordings, setRecordings] = useState<Recording[]>([]);
   const [cameras, setCameras] = useState<Camera[]>([]);
+  const [cameraSamples, setCameraSamples] = useState<CameraSample[]>([]);
   const [alerts, setAlerts] = useState<CameraAlert[]>([]);
   const [alertsError, setAlertsError] = useState(false);
   const [alertsLoaded, setAlertsLoaded] = useState(false);
@@ -297,19 +251,25 @@ export default function App() {
   const [cameraSearch, setCameraSearch] = useState("");
   const [cameraFilter, setCameraFilter] = useState("all");
   const [cameraLocationFilter, setCameraLocationFilter] = useState("all");
-  const [gridColumns, setGridColumns] = useState("auto");
   const [controlRoom, setControlRoom] = useState(false);
   const [cameraPage, setCameraPage] = useState(0);
-  const [camerasPerPage, setCamerasPerPage] = useState<9 | 16>(9);
+  const [camerasPerPage, setCamerasPerPage] = useState<6 | 9 | 16>(6);
   const [rtspDialog, setRtspDialog] = useState(false);
-  const [rtspUrl, setRtspUrl] = useState("");
-  const [rtspPreviewUrl, setRtspPreviewUrl] = useState("");
+  const cameraDialogRef = useRef<HTMLFormElement>(null);
+  const userDialogRef = useRef<HTMLFormElement>(null);
+  const cameraSubmitPending = useRef(false);
+  const userSubmitPending = useRef(false);
   const [cameraName, setCameraName] = useState("");
   const [cameraLocation, setCameraLocation] = useState("");
   const [cameraSaving, setCameraSaving] = useState(false);
+  const [cameraSettingsTarget, setCameraSettingsTarget] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<RecordingDetail | null>(null);
   const [segment, setSegment] = useState<Segment | null>(null);
+  const [selectedLayout, setSelectedLayout] = useState<PersonalLayout | null>(null);
+  const [viewsOpen, setViewsOpen] = useState(false);
+  const [viewSaveOrder, setViewSaveOrder] = useState<string[]>([]);
+  const [bookmarksOpen, setBookmarksOpen] = useState(false);
   const [downloadFormat, setDownloadFormat] = useState("mp4");
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [downloadError, setDownloadError] = useState("");
@@ -334,7 +294,12 @@ export default function App() {
   }
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
+  const [recordingsLoading, setRecordingsLoading] = useState(false);
+  const [recordingsError, setRecordingsError] = useState("");
+  const [detailError, setDetailError] = useState("");
   const [playerError, setPlayerError] = useState("");
+  const [playerBuffering, setPlayerBuffering] = useState(false);
+  const [playerMuted, setPlayerMuted] = useState(false);
   const [userAccounts, setUserAccounts] = useState<UserAccount[]>([]);
   const [accessRoles, setAccessRoles] = useState<AccessRole[]>([]);
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
@@ -354,11 +319,17 @@ export default function App() {
   const [auditSearch, setAuditSearch] = useState("");
   const [playbackRate, setPlaybackRate] = useState<1 | 1.5 | 2>(1);
   const [autoAdvance, setAutoAdvance] = useState(true);
-  const [batchBusy, setBatchBusy] = useState(false);
   const detailVideo = useRef<HTMLVideoElement>(null);
+  const bookmarkPlayback = useBookmarkPlayback(detail, segment, detailVideo, setSegment, setPlayerError);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const controlRoomRef = useRef<ReturnType<typeof createControlRoom> | null>(null);
   const canOpenControlRoom = !!session?.permissions.includes("camera.read") && activePage === "cameras";
+  const recordingQuery = recordingSearchQuery({ from: recordingFrom, to: recordingTo, status: recordingFilter, cameraId: recordingCameraFilter, query: search, offset });
+  useDialogFocus(!!session && rtspDialog, cameraDialogRef, () => { if (!cameraSaving) setRtspDialog(false); });
+  useDialogFocus(!!session && !!userDialog, userDialogRef, () => { if (!userSaving) setUserDialog(null); });
+  useEffect(() => {
+    if (!session) { setSelectedLayout(null); setViewsOpen(false); }
+  }, [session]);
 
   useEffect(() => {
     setControlRoom(false);
@@ -407,6 +378,12 @@ export default function App() {
   }, [cameraSearch, cameraFilter, cameraLocationFilter, camerasPerPage]);
 
   useEffect(() => {
+    // An action error belongs to the page on which it occurred. Background
+    // refresh failures have their own state and remain visible independently.
+    setError("");
+  }, [activePage]);
+
+  useEffect(() => {
     if (!session) return;
     const required: Record<string, string> = { dashboard: "camera.read", cameras: "camera.read", management: "camera.read", analytics: "camera.read", recordings: "recording.read", alerts: "alerts.read", system: "health.read", storage: "storage.read", users: "user.read", roles: "role.read", audit: "audit.read" };
     if (required[activePage] && !session.permissions.includes(required[activePage])) setActivePage("settings");
@@ -417,10 +394,9 @@ export default function App() {
     setRefreshError("");
     setUserDialog(null);
     setRtspDialog(false);
-    setRtspUrl("");
-    setRtspPreviewUrl("");
     setSelectedId(null);
     setShowPassword(false);
+    setCameraPage(0);
   }, [session]);
 
   useEffect(() => {
@@ -432,7 +408,6 @@ export default function App() {
       setCameraFilter("all");
       setCameraLocationFilter("all");
       setCameraPage(0);
-      setGridColumns("1");
       setActivePage("cameras");
     }
   }, [session]);
@@ -450,6 +425,7 @@ export default function App() {
   useEffect(() => {
     const expired = () => {
       setSession(null);
+      setCameraSamples([]);
       setRecordings([]);
       setCameras([]);
       setAlerts([]);
@@ -460,12 +436,26 @@ export default function App() {
       setSegment(null);
     };
     window.addEventListener("session-expired", expired);
-    api<Session>("/auth/session")
-      .then(setSession)
-      .catch(() => {})
-      .finally(() => setChecking(false));
+    const restored = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      expired();
+      setChecking(true);
+      void api("/auth/logout", { method: "POST" })
+        .catch(() => { if (active) setError("Could not reach the sign-in service. Please try signing in."); })
+        .finally(() => { if (active) setChecking(false); });
+    };
+    window.addEventListener("pageshow", restored);
+    // A fresh page always starts locked. Share the request across StrictMode
+    // effect replays so a delayed second logout cannot revoke a fresh login.
+    let active = true;
+    initialSignOut.current ??= api("/auth/logout", { method: "POST" });
+    void initialSignOut.current
+      .catch(() => { if (active) setError("Could not reach the sign-in service. Please try signing in."); })
+      .finally(() => { if (active) setChecking(false); });
     return () => {
       window.removeEventListener("session-expired", expired);
+      window.removeEventListener("pageshow", restored);
+      active = false;
     };
   }, []);
 
@@ -475,25 +465,22 @@ export default function App() {
     let timer: number;
     async function refresh() {
       try {
-        const videoParams = new URLSearchParams({ limit: "50", offset: String(offset) });
-        if (recordingCameraFilter !== "all") videoParams.set("camera_id", recordingCameraFilter);
-        if (search.trim()) videoParams.set("q", search.trim());
-        const [items, cameraItems] = await Promise.all([
-          session?.permissions.includes("recording.read") ? api<Recording[]>(`/videos?${videoParams.toString()}`, { signal: controller.signal }) : Promise.resolve([] as Recording[]),
-          session?.permissions.includes("camera.read") ? api<Camera[]>("/cameras?limit=500", { signal: controller.signal }) : Promise.resolve([] as Camera[]),
-        ]);
+        const inventory = new Map<string, Camera>();
+        if (session?.permissions.includes("camera.read")) {
+          for (let offset = 0; ; offset += 500) {
+            const page = await api<Camera[]>(`/cameras?limit=500&offset=${offset}`, { signal: controller.signal });
+            for (const camera of page) inventory.set(camera.id, camera);
+            if (page.length < 500) break;
+          }
+        }
+        const cameraItems = Array.from(inventory.values());
         if (controller.signal.aborted) return;
-        setRecordings(items);
         setCameras(cameraItems);
+        const sample = { time: Date.now(), total: cameraItems.length, live: cameraItems.filter(camera => camera.status === "running" && camera.connection_status === "online").length };
+        setCameraSamples(previous => [...previous.slice(-119), sample]);
         setDataLoaded(true);
         setLastUpdated(new Date());
         setRefreshError("");
-        if (selectedId) {
-          const item = await api<RecordingDetail>(`/videos/${selectedId}`, {
-            signal: controller.signal,
-          });
-          if (!controller.signal.aborted) setDetail(item);
-        }
       } catch (reason) {
         if (!controller.signal.aborted)
           setRefreshError(
@@ -511,7 +498,44 @@ export default function App() {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [session, selectedId, offset, recordingCameraFilter, search]);
+  }, [session]);
+
+  useEffect(() => {
+    if (!selectedId || activePage !== "recordings" || !session?.permissions.includes("recording.read")) return;
+    const controller = new AbortController();
+    let timer: number | undefined;
+    async function load() {
+      try {
+        const item = await api<RecordingDetail>("/videos/" + selectedId, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        setDetail(item);
+        setDetailError("");
+        if (item.status === "ready" || item.status === "failed") return;
+      } catch {
+        if (controller.signal.aborted) return;
+        setDetailError("Could not open video. Retrying…");
+      }
+      timer = window.setTimeout(load, 2500);
+    }
+    void load();
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [session, selectedId, activePage]);
+
+  useEffect(() => {
+    setRecordings([]);
+    setRecordingsError("");
+    setRecordingsLoading(false);
+    if (!session?.permissions.includes("recording.read") || recordingQuery.error) return;
+    setRecordingsLoading(true);
+    return startPolling(async signal => {
+      try {
+        const items = await api<Recording[]>(recordingQuery.path, { signal });
+        if (!signal.aborted) { setRecordings(items); setRecordingsError(""); }
+      } catch (reason) {
+        if (!signal.aborted) setRecordingsError(reason instanceof Error ? reason.message : "Could not search recordings.");
+      } finally { if (!signal.aborted) setRecordingsLoading(false); }
+    }, 2500, () => setRecordingsError("Could not search recordings."));
+  }, [session, recordingQuery.path, recordingQuery.error]);
 
   useEffect(() => {
     if (!session?.permissions.includes("alerts.read")) return;
@@ -586,6 +610,7 @@ export default function App() {
     try {
       await api("/auth/logout", { method: "POST" });
       setSession(null);
+      setCameraSamples([]);
       setDetail(null);
       setSegment(null);
       setSelectedId(null);
@@ -619,7 +644,8 @@ export default function App() {
 
   async function saveUser(event: FormEvent) {
     event.preventDefault();
-    if (!userDialog) return;
+    if (!userDialog || userSubmitPending.current) return;
+    userSubmitPending.current = true;
     setUserSaving(true);
     setError("");
     try {
@@ -655,6 +681,7 @@ export default function App() {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "User update failed");
     } finally {
+      userSubmitPending.current = false;
       setUserSaving(false);
     }
   }
@@ -673,48 +700,39 @@ export default function App() {
   }
 
   function selectRecording(recording: Recording) {
+    document.getElementById("saved-video-player")?.scrollIntoView({ block: "nearest" });
+    if (selectedId === recording.id) {
+      if (detailVideo.current) void detailVideo.current.play().catch(() => {});
+      return;
+    }
+    setDetailError("");
     setSelectedId(recording.id);
     setDetail(null);
     setSegment(null);
     setPlayerError("");
   }
 
-  async function createRtspCamera() {
+  async function createRtspCamera(form: HTMLFormElement) {
+    if (cameraSubmitPending.current) return;
+    cameraSubmitPending.current = true;
+    const fields = new FormData(form);
     setCameraSaving(true);
     setError("");
     try {
+      const sources = cameraSources(fields);
       const camera = await api<Camera>("/cameras/rtsp", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: cameraName.trim(), location: cameraLocation.trim(), url: rtspUrl.trim(), preview_url: rtspPreviewUrl.trim() }),
+        body: JSON.stringify({ name: cameraName.trim(), location: cameraLocation.trim(), ...sources }),
       });
-      setCameras((current) => [...current, camera]);
+      setCameras((current) => [...current.filter(item => item.id !== camera.id), camera]);
       setRtspDialog(false);
-      setRtspUrl("");
-      setRtspPreviewUrl("");
       setCameraName("");
       setCameraLocation("");
-      pushToast("Camera added. Press Start to watch live.");
+      pushToast(camera.status === "pending" ? `${camera.name} added. Will connect when resources are available.` :
+        camera.connection_status === "online" ? `${camera.name} added and online.` : `${camera.name} added. Connecting automatically…`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not add camera");
-    } finally { setCameraSaving(false); }
-  }
-
-  async function controlCamera(cameraId: string, action: "start" | "stop" | "restart") {
-    try {
-      const camera = await api<Camera>(`/cameras/${cameraId}/${action}`, { method: "POST" });
-      setCameras((current) => current.map((item) => item.id === cameraId
-        ? { ...camera, playback_revision: action === "restart" ? Date.now() : item.playback_revision }
-        : item));
-      pushToast(
-        action === "start"
-          ? `${camera.name}: start requested. Check connection status.`
-          : action === "stop"
-            ? `${camera.name} feed stopped`
-            : `${camera.name}: restart requested. Check connection status.`,
-      );
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Camera control failed");
-    }
+    } finally { cameraSubmitPending.current = false; setCameraSaving(false); }
   }
 
   async function toggleCameraAI(camera: Camera) {
@@ -729,34 +747,6 @@ export default function App() {
       pushToast(`${camera.name}: AI ${response.ai_enabled ? "enabled" : "disabled"}`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "AI setting failed");
-    }
-  }
-
-  async function batchControlCameras(action: "start" | "stop") {
-    if (action === "stop" && !window.confirm("Stop all camera feeds? Live video will stop for every running camera. You can start them again.")) return;
-    const targets = cameras.filter((cam) =>
-      action === "start" ? cam.status === "stopped" : cam.status === "running",
-    );
-    if (!targets.length) {
-      pushToast(action === "start" ? "All cameras are already enabled. Check connection status for live coverage." : "All camera feeds are already stopped.");
-      return;
-    }
-    setBatchBusy(true);
-    setError("");
-    try {
-      const { succeeded: updated, failed } = await runSequentialBatch(targets, cam => api<Camera>(`/cameras/${cam.id}/${action}`, { method: "POST" }));
-      const map = new Map(updated.map((cam) => [cam.id, cam]));
-      setCameras((current) => current.map((item) => map.get(item.id) ?? item));
-      pushToast(
-        action === "start"
-          ? `Start accepted for ${updated.length} cameras. Check connection status.`
-          : `Stopped ${updated.length} camera feed${updated.length > 1 ? "s" : ""}`,
-      );
-      if (failed.length) setError(`${failed.length} camera commands failed. ${failed.slice(0, 3).map(({ item, message }) => `${item.name}: ${message}`).join("; ")}`);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Batch camera update failed");
-    } finally {
-      setBatchBusy(false);
     }
   }
 
@@ -776,10 +766,13 @@ export default function App() {
     }
   }
 
-  async function removeCamera(cameraId: string) {
+  async function removeCamera(camera: Camera) {
+    if (!window.confirm(`Delete ${camera.name} from the system? This stops its live feed and future recording.`)) return;
+    const cameraId = camera.id;
     try {
       await api(`/cameras/${cameraId}`, { method: "DELETE" });
       setCameras((current) => current.filter((item) => item.id !== cameraId));
+      pushToast(`Deleted ${camera.name}.`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Camera removal failed");
     }
@@ -809,24 +802,11 @@ export default function App() {
       />
     );
 
-  const filtered = recordings.filter((item) => {
-    if (recordingFrom && item.created_at * 1000 < new Date(recordingFrom).getTime()) return false;
-    if (recordingTo && item.created_at * 1000 > new Date(recordingTo).getTime()) return false;
-    const matchesSearch = item.filename.toLowerCase().includes(search.toLowerCase());
-    if (!matchesSearch) return false;
-    if (recordingFilter === "all") return true;
-    if (recordingFilter === "processing") {
-      return ["processing", "queued", "uploading"].includes(item.status);
-    }
-    return item.status === recordingFilter;
-  });
-  const processing = recordings.filter((item) =>
-    ["processing", "queued", "uploading"].includes(item.status),
-  ).length;
-  const ready = recordings.filter((item) => item.status === "ready").length;
+  const filtered = recordings;
   const runningCamerasCount = cameras.filter((camera) => camera.status === "running").length;
   const cameraLocations = Array.from(new Set(cameras.map((camera) => camera.location).filter(Boolean))).sort();
-  const totalBytes = recordings.reduce((total, item) => total + item.bytes, 0);
+  const recordingNow = cameras.filter(camera => camera.source_type === "rtsp" && camera.recording_status === "online" &&
+    (recordingCameraFilter === "all" || camera.id === recordingCameraFilter));
   const filteredUsers = userAccounts.filter((user) =>
     `${user.full_name} ${user.username} ${user.email}`.toLowerCase().includes(userSearch.toLowerCase()),
   );
@@ -852,14 +832,14 @@ export default function App() {
     roles: "User Roles",
     audit: "Login History",
   }[activePage];
-  const visibleCameras = cameras.filter((camera) =>
-    `${camera.name} ${camera.location} ${camera.id}`.toLowerCase().includes(cameraSearch.toLowerCase()) &&
+  const cameraQuery = cameraSearch.toLowerCase();
+  const focusedCameraId = cameras.find(camera => camera.id === cameraSearch)?.id;
+  const filteredCameras = cameras.filter((camera) =>
+    (focusedCameraId ? camera.id === focusedCameraId : `${camera.name} ${camera.location} ${camera.id}`.toLowerCase().includes(cameraQuery)) &&
     (cameraFilter === "all" || (cameraFilter === "not-live" && !(camera.status === "running" && camera.connection_status === "online")) || camera.status === cameraFilter || (cameraFilter === "online" && camera.status === "running" && camera.connection_status === "online") || (cameraFilter === "offline" && camera.status === "running" && camera.connection_status === "offline")) &&
-    (cameraLocationFilter === "all" || camera.location === cameraLocationFilter),
+    (cameraLocationFilter === "all" || "location:" + camera.location === cameraLocationFilter),
   );
-  const totalCameraPages = Math.max(1, Math.ceil(visibleCameras.length / camerasPerPage));
-  const safeCameraPage = Math.min(cameraPage, totalCameraPages - 1);
-  const pagedCameras = visibleCameras.slice(safeCameraPage * camerasPerPage, (safeCameraPage + 1) * camerasPerPage);
+  const visibleCameras = layoutCameras(filteredCameras, selectedLayout);
   const navigation = [
     { id: "dashboard" as const, label: "Dashboard", permission: "camera.read" },
     { id: "cameras" as const, label: "Live View", permission: "camera.read" },
@@ -885,17 +865,40 @@ export default function App() {
     { id: "settings", label: "Settings", pages: ["settings"] },
   ].map(group => ({ ...group, items: group.pages.flatMap(id => permittedNavigation.filter(item => item.id === id)) })).filter(group => group.items.length);
   const activeGroup = navigationGroups.find(group => group.pages.includes(activePage));
-  const openCamera = (camera: Camera) => { setCameraSearch(camera.name); setCameraFilter("all"); setCameraLocationFilter("all"); setActivePage("cameras"); };
+  const openCamera = (camera: Camera) => { setSelectedLayout(null); setCameraPage(0); setCameraSearch(camera.id); setCameraFilter("all"); setCameraLocationFilter("all"); setActivePage("cameras"); };
+  function selectLayout(layout: PersonalLayout | null) {
+    setSelectedLayout(layout); setCameraPage(0);
+    setViewSaveOrder(layoutCameras(filteredCameras, layout).map(camera => camera.id));
+    if (layout?.grid_columns === 4) setCamerasPerPage(16);
+    else if (layout?.grid_columns === 3 && camerasPerPage === 16) setCamerasPerPage(6);
+  }
+  function findAlertRecording(camera: Camera, occurredAt: number) {
+    const seconds = Number.isFinite(occurredAt) ? occurredAt : Date.now() / 1000;
+    const span = Math.max(60, session!.segment_seconds) + 60;
+    const localTime = (timestamp: number) => {
+      const date = new Date(timestamp * 1000);
+      return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+    };
+    openCameraRecordings(camera, localTime(seconds - span), localTime(seconds + span));
+    setNotice("Showing saved clips near the alert time. The time window includes the configured clip length; adjust dates if needed.");
+  }
+
+  function openCameraRecordings(camera: Camera, from = "", to = "") {
+    setRecordingCameraFilter(camera.id); setRecordingFrom(from); setRecordingTo(to);
+    setSearch(""); setRecordingFilter("all"); setOffset(0); setSelectedId(null); setDetail(null); setSegment(null);
+    setNotice("");
+    setActivePage("recordings");
+  }
 
 
   return (
-    <div ref={workspaceRef} className={`workspace${sidebarCollapsed ? " sidebar-collapsed" : ""}${largeControls ? " large-controls" : ""}${nightWall ? " night-wall" : ""}${controlRoom ? " control-room-mode" : ""}`}>
+    <div ref={workspaceRef} className={`workspace${activePage === "cameras" ? " cctv-view" : ""}${sidebarCollapsed ? " sidebar-collapsed" : ""}${largeControls ? " large-controls" : ""}${nightWall ? " night-wall" : ""}${controlRoom ? " control-room-mode" : ""}`}>
       <a className="skip-navigation" href="#workspace-content">Skip to main content</a>
       <aside className="sidebar">
         <Brand />
         <div className="sidebar-label">MENU</div>
         <nav className="sidebar-nav" aria-label="Main navigation">
-          {navigationGroups.map(group => <button key={group.id} title={group.label} aria-label={group.label} aria-current={activeGroup?.id === group.id ? "page" : undefined} className={`${activeGroup?.id === group.id ? "nav-active" : "nav-link"}${group.id === "system" ? " nav-section-start" : ""}`} onClick={() => { if (activeGroup?.id !== group.id) setActivePage(group.items[0].id); }}><Icon name={group.id} /><span className="nav-text">{group.label}</span>{group.id === "alerts" && session.permissions.includes("alerts.read") && alertsLoaded && !alertsError && <small className="nav-count">{alerts.filter(a => !a.acknowledged_at).length}</small>}</button>)}
+          {navigationGroups.map(group => <button key={group.id} title={group.label} aria-label={group.label} aria-current={activeGroup?.id === group.id ? "page" : undefined} className={`${activeGroup?.id === group.id ? "nav-active" : "nav-link"}${group.id === "system" ? " nav-section-start" : ""}`} onClick={() => { if (activePage !== group.items[0].id) setActivePage(group.items[0].id); }}><Icon name={group.id} /><span className="nav-text">{group.label}</span>{group.id === "alerts" && session.permissions.includes("alerts.read") && alertsLoaded && !alertsError && <small className="nav-count">{alerts.filter(a => !a.acknowledged_at).length}</small>}</button>)}
         </nav>
         <div className="sidebar-note">
           <small>DEVELOPED BY</small><strong className="provider-name">Eyroviz</strong>
@@ -912,23 +915,23 @@ export default function App() {
             <time dateTime={clock.toISOString()}>{clock.toLocaleDateString(undefined, { day: "numeric", month: "short" })}<strong>{clock.toLocaleTimeString()}</strong></time>
             <div className="header-user" title={session.role_name}>
               <div className="header-user-copy">
+                <strong>{session.full_name}</strong>
                 <span className="header-role-badge">{session.role_name}</span>
               </div>
               <button type="button" className="header-logout-btn" onClick={logout} title="Sign out" aria-label="Sign out">Sign out</button>
             </div>
           </div>
         </header>
-        <div className="page-stage" id="workspace-content" tabIndex={-1} key={activePage}>
+        <div className="page-stage" id="workspace-content" tabIndex={-1}>
         {activeGroup && activeGroup.items.length > 1 && <nav className="section-navigation" aria-label={`${activeGroup.label} sections`}>{activeGroup.items.map(item => <button key={item.id} type="button" aria-current={activePage === item.id ? "page" : undefined} onClick={() => setActivePage(item.id)}><Icon name={item.id} /><span>{item.label}</span></button>)}</nav>}
         <div className="page-heading">
           <div>
-            {activePage !== "dashboard" && activePage !== "cameras" && <div className="eyebrow">{activePage === "system" ? "SERVER" : activePage === "recordings" ? "PLAYBACK" : activePage === "alerts" ? "WARNINGS" : "CONTROL ROOM"}</div>}
             <h1>{pageTitle}</h1>
-            <p>{activePage === "dashboard" ? "Select any option below to watch cameras, play videos, or check alerts." : activePage === "system" ? "Check server CPU, memory, and disk health." : activePage === "cameras" ? "Pick a location or camera from the left list, or watch all cameras in the grid." : activePage === "recordings" ? `Pick a saved video on the left to watch (${session.segment_seconds / 60}-minute clips).` : activePage === "management" ? "Add, start, or stop cameras at your location." : activePage === "analytics" ? "Turn automatic alert detection on or off for cameras." : activePage === "alerts" ? "Check new warnings and mark them checked once reviewed." : activePage === "storage" ? "Check free disk space available for recordings." : activePage === "settings" ? "Change screen comfort options for your shift." : `Manage users and login records (${session.role_name}).`}</p>
+            <p>{activePage === "dashboard" ? "Select any option below to watch cameras, play videos, or check alerts." : activePage === "system" ? "Check server CPU, memory, and disk health." : activePage === "cameras" ? "Pick a location or camera from the left list, or watch all cameras in the grid." : activePage === "recordings" ? `Choose a saved video to watch (${session.segment_seconds / 60}-minute clips).` : activePage === "management" ? "Add cameras or edit their settings." : activePage === "analytics" ? "Turn automatic alert detection on or off for cameras." : activePage === "alerts" ? "Check new warnings and mark them checked once reviewed." : activePage === "storage" ? "Check free disk space available for recordings." : activePage === "settings" ? "Change screen comfort options for your shift." : `Manage users and login records (${session.role_name}).`}</p>
           </div>
           <div className="page-heading-actions">
             {activePage === "users" && session.permissions.includes("user.manage") && <button className="primary" onClick={() => openUserDialog("create")}>＋ Add User</button>}
-            {(activePage === "cameras" || activePage === "management") && session.permissions.includes("camera.manage") && <button className="primary" onClick={() => { setError(""); setCameraName(""); setCameraLocation(""); setRtspUrl(""); setRtspPreviewUrl(""); setRtspDialog(true); }}>＋ Add Camera</button>}
+            {(activePage === "cameras" || activePage === "management") && session.permissions.includes("camera.manage") && <button className="primary" onClick={() => { setError(""); setCameraName(""); setCameraLocation(""); setRtspDialog(true); }}>＋ Add Camera</button>}
           </div>
         </div>
         {notice && (
@@ -938,6 +941,12 @@ export default function App() {
           </div>
         )}
         {refreshError && <div className="error" role="alert">{refreshError}. Retrying automatically.{lastUpdated ? ` Displayed camera and recording data was last updated at ${lastUpdated.toLocaleTimeString()}.` : " Camera and recording data is not available yet."}</div>}
+        {cameras.some(camera => camera.recording_status === "storage_full") ? (
+          <div className="error" role="alert">Recording storage is full or below its free-space reserve. Recording is paused on affected cameras. Free space or switch recording storage in System → Disk Storage; retries are automatic.</div>
+        ) : alerts.find(alert => !alert.acknowledged_at && alert.rule === "storage_low") && (
+          <div className="error" role="status">{alerts.find(alert => !alert.acknowledged_at && alert.rule === "storage_low")?.message}</div>
+        )}
+        {activePage === "cameras" && cameras.some(camera => camera.connection_status === "online" && ["offline", "process_limited", "source_missing", "source_timeout", "auth_failed", "write_denied", "codec_error", "stale"].includes(camera.recording_status ?? "")) && <div className="error" role="alert">Some cameras are live but their recorder has a problem. Check the recording reason on each tile or in Manage Cameras; live preview alone does not confirm footage is being saved.</div>}
         {error && (
           <div className="error dismiss" role="alert">
             <span>{error}</span>
@@ -951,6 +960,7 @@ export default function App() {
         )}
         {activePage === "dashboard" && (
           <DashboardView
+            samples={cameraSamples}
             cameras={cameras}
             recordings={recordings}
             alerts={alerts}
@@ -968,79 +978,62 @@ export default function App() {
         )}
         {activePage === "system" && session.permissions.includes("health.read") && <SystemMonitor />}
         {activePage === "storage" && session.permissions.includes("storage.read") && <StorageSettings canConfigure={session.permissions.includes("settings.manage")} />}
-        {(activePage === "management" || activePage === "analytics") && session.permissions.includes("camera.read") && (dataLoaded ? <CameraDirectory cameras={cameras} canManage={session.permissions.includes("camera.manage")} onOpen={openCamera} onControl={controlCamera} onAI={toggleCameraAI} analytics={activePage === "analytics"} /> : <div className="empty" role="status">{error ? "Camera data unavailable. Retrying…" : "Loading camera directory…"}</div>)}
-        {activePage === "alerts" && session.permissions.includes("alerts.read") && <AlertReview alerts={alerts} cameras={cameras} error={alertsError} loaded={alertsLoaded} canManage={session.permissions.includes("alerts.manage")} canOpen={session.permissions.includes("camera.read")} onAcknowledge={acknowledgeAlert} onOpen={openCamera} />}
+        {(activePage === "management" || activePage === "analytics") && session.permissions.includes("camera.read") && (dataLoaded ? <CameraDirectory key={activePage + ":" + cameraSettingsTarget} openSettingsId={activePage === "management" ? cameraSettingsTarget : null} cameras={cameras} canManage={session.permissions.includes("camera.manage")} onOpen={openCamera} onRemove={removeCamera} onSaved={(id, details) => setCameras(current => current.map(camera => camera.id === id ? { ...camera, ...details } : camera))} onAI={toggleCameraAI} analytics={activePage === "analytics"} /> : <div className="empty" role="status">{error ? "Camera data unavailable. Retrying…" : "Loading camera directory…"}</div>)}
+        {activePage === "alerts" && session.permissions.includes("alerts.read") && <AlertReview alerts={alerts} cameras={cameras} error={alertsError} loaded={alertsLoaded} canManage={session.permissions.includes("alerts.manage")} canOpen={session.permissions.includes("camera.read")} onAcknowledge={acknowledgeAlert} onOpen={openCamera} onFindRecording={session.permissions.includes("recording.read") ? findAlertRecording : undefined} />}
         {activePage === "settings" && <section className="panel operations-panel settings-panel"><div className="section-title"><div><h2>Screen &amp; Display Settings</h2><p>Change these options anytime for easier viewing during your shift.</p></div><Icon name="settings" /></div><label className="preference-row"><span><strong>Extra large buttons</strong><small>Make buttons and text bigger and easier to click.</small></span><input type="checkbox" checked={largeControls} onChange={event => setLargeControls(event.target.checked)} /></label><label className="preference-row"><span><strong>Dark background on camera screen</strong><small>Keep a dark frame around camera videos to reduce glare.</small></span><input type="checkbox" checked={nightWall} onChange={event => setNightWall(event.target.checked)} /></label><div className="settings-facts"><div><span>Your Name</span><strong>{session.full_name}</strong></div><div><span>Your Role</span><strong>{session.role_name}</strong></div><div><span>Video File Length</span><strong>{session.segment_seconds / 60} minutes</strong></div></div><p className="operator-guidance">Camera IP settings and storage retention rules are managed by your administrator.</p></section>}
-        {activePage === "cameras" && session.permissions.includes("camera.read") && (
+        {activePage === "settings" && <AccountSessions />}
+        {session.permissions.includes("camera.read") && (
+          <PersistentLiveView key={session.id} active={activePage === "cameras"}>
           <LiveCamerasView
+            key={session.id + ":" + (selectedLayout?.id ?? "default")}
+            onOpenSavedViews={ids => { setViewSaveOrder(ids); setViewsOpen(true); }}
+            onClearSavedView={() => selectLayout(null)}
+            viewId={selectedLayout?.id} viewName={selectedLayout?.name} viewCameraIds={selectedLayout?.camera_ids}
             cameras={cameras}
             visibleCameras={visibleCameras}
-            pagedCameras={pagedCameras}
+            userId={session.id}
             cameraLocations={cameraLocations}
-            alerts={alerts}
             permissions={session.permissions}
             cameraSearch={cameraSearch}
             cameraFilter={cameraFilter}
             cameraLocationFilter={cameraLocationFilter}
-            gridColumns={gridColumns}
             cameraPage={cameraPage}
             camerasPerPage={camerasPerPage}
-            batchBusy={batchBusy}
             controlRoom={controlRoom}
             onCameraSearchChange={setCameraSearch}
             onCameraFilterChange={setCameraFilter}
             onCameraLocationFilterChange={setCameraLocationFilter}
-            onGridColumnsChange={setGridColumns}
             onCameraPageChange={setCameraPage}
             onCamerasPerPageChange={setCamerasPerPage}
-            onBatchControl={(action) => void batchControlCameras(action)}
             onToggleControlRoom={() => void controlRoomRef.current?.toggle()}
-            onAcknowledgeAlert={(id) => void acknowledgeAlert(id)}
-            onOpenAddCamera={() => { setError(""); setCameraName(""); setCameraLocation(""); setRtspUrl(""); setRtspPreviewUrl(""); setRtspDialog(true); }}
+            onOpenAddCamera={() => { setError(""); setCameraName(""); setCameraLocation(""); setRtspDialog(true); }}
+            onOpenCameraSettings={camera => {
+              setCameraSettingsTarget(camera.id);
+              setActivePage("management");
+            }}
+            onOpenCameraRecordings={camera => openCameraRecordings(camera)}
             renderCameraCard={(camera, index) => (
               <CameraFeed
                 key={camera.id + (camera.playback_revision ?? "")}
                 camera={camera}
                 index={index}
-                canManage={session.permissions.includes("camera.manage")}
                 sampleIntervalMs={session.ai_sample_interval_ms}
                 streamingMode={session.streaming_mode}
+                visible={activePage === "cameras"}
                 alertCount={alerts.filter((alert) => alert.camera_id === camera.id && !alert.acknowledged_at).length}
-                onControl={(action) => void controlCamera(camera.id, action)}
-                onToggleAI={() => void toggleCameraAI(camera)}
-                onSnapshot={pushToast}
-                onRemove={() => { if (window.confirm(`Delete ${camera.name} from the system?`)) void removeCamera(camera.id); }}
+                onNotice={pushToast}
               />
             )}
           />
+          </PersistentLiveView>
         )}
         {activePage === "recordings" && session.permissions.includes("recording.read") && (
           <>
-        <section className="stats" aria-label="Current page statistics">
-          <div>
-            <span>VIDEOS FOUND</span>
-            <strong>{recordings.length.toString().padStart(2, "0")}</strong>
-            <small>On this page</small>
-          </div>
-          <div>
-            <span>READY TO WATCH</span>
-            <strong>
-              {ready.toString().padStart(2, "0")}
-              <i className="small-dot" />
-            </strong>
-            <small>Play anytime</small>
-          </div>
-          <div>
-            <span>SAVING NOW</span>
-            <strong>{processing.toString().padStart(2, "0")}</strong>
-            <small>Still preparing</small>
-          </div>
-          <div>
-            <span>SPACE USED</span>
-            <strong>{size(totalBytes)}</strong>
-            <small>Size of videos shown</small>
-          </div>
-        </section>
+        {!!recordingNow.length && !refreshError && <section className="panel recording-now">
+          <strong>Recording now</strong>
+          <span>{recordingNow.map(camera => camera.name).join(" · ")}</span>
+          <small>Each clip appears in Saved Videos when it is saved.</small>
+        </section>}
         <div className="library-layout">
           <section className="library panel">
             <div className="panel-heading">
@@ -1073,31 +1066,40 @@ export default function App() {
                       key={status}
                       type="button"
                       className={`pill-btn ${recordingFilter === status ? "active" : ""}`}
-                      onClick={() => setRecordingFilter(status)}
+                      aria-pressed={recordingFilter === status}
+                      onClick={() => { setRecordingFilter(status); setOffset(0); }}
                     >
-                      {status === "all" ? "All" : status === "ready" ? "Ready" : status === "processing" ? "Saving" : "Problem"}
+                      {status === "all" ? "All" : status === "ready" ? "Ready" : status === "processing" ? "Processing" : "Failed"}
                     </button>
                   ))}
                 </div>
                 <input
                   className="search"
                   type="search"
-                  placeholder="Search this page…"
-                  aria-label="Search recordings on current page"
+                  placeholder="Search all recordings…"
+                  aria-label="Search all recordings"
+                  maxLength={240}
                   value={search}
                   onChange={(event) => {
                     setSearch(event.target.value);
                     setOffset(0);
                   }}
                 />
+                {(search || recordingFrom || recordingTo || recordingFilter !== "all" || recordingCameraFilter !== "all") &&
+                  <button type="button" className="secondary" onClick={() => {
+                    setSearch(""); setRecordingFrom(""); setRecordingTo("");
+                    setRecordingFilter("all"); setRecordingCameraFilter("all"); setOffset(0);
+                  }}>Clear all filters</button>}
               </div>
             </div>
-            <div className="recording-dates" role="group" aria-label="Filter current recording page by date and time">
-              <label>From (local time)<input type="datetime-local" value={recordingFrom} max={recordingTo || undefined} onChange={event => setRecordingFrom(event.target.value)} /></label>
-              <label>To (local time)<input type="datetime-local" value={recordingTo} min={recordingFrom || undefined} onChange={event => setRecordingTo(event.target.value)} /></label>
-              <button className="secondary" onClick={() => { setRecordingFrom(""); setRecordingTo(""); }} disabled={!recordingFrom && !recordingTo}>Clear dates</button>
-              <small>Filters recording start times on this library page. Use pagination for older recordings.</small>
-            </div>
+            <details><summary>Date and time filter{recordingFrom || recordingTo ? " (active)" : ""}</summary><div className="recording-dates" role="group" aria-label="Search recordings by date and time">
+              <label>From (local time)<input type="datetime-local" value={recordingFrom} max={recordingTo || undefined} aria-invalid={!!recordingQuery.error} onChange={event => { setRecordingFrom(event.target.value); setOffset(0); }} /></label>
+              <label>To (local time)<input type="datetime-local" value={recordingTo} min={recordingFrom || undefined} aria-invalid={!!recordingQuery.error} onChange={event => { setRecordingTo(event.target.value); setOffset(0); }} /></label>
+              <button className="secondary" onClick={() => { setRecordingFrom(""); setRecordingTo(""); setOffset(0); }} disabled={!recordingFrom && !recordingTo}>Clear dates</button>
+            </div></details>
+            {recordingQuery.error && <p className="error" role="alert">{recordingQuery.error}</p>}
+            {recordingsError && <p className="error" role="alert">{recordingsError} Retrying automatically.</p>}
+            {recordingsLoading && <p role="status">Searching recordings…</p>}
             <div className="table-wrap">
               <table>
                 <thead>
@@ -1123,7 +1125,7 @@ export default function App() {
                         >
                           <span className="file-icon">▷</span>
                           <span>
-                            <strong>{recording.filename}</strong>
+                            <strong>{recording.camera_name ?? recording.filename}</strong>
                             <small>
                               {new Date(
                                 recording.created_at * 1000,
@@ -1135,6 +1137,7 @@ export default function App() {
                       </td>
                       <td className="mono">
                         {duration(recording.duration_seconds)}
+                        {(recording.partial_recording || (recording.camera_id && recording.duration_seconds !== null && recording.duration_seconds < recording.segment_seconds - 5)) && <small className="cell-secondary">Partial - interrupted; footage retained</small>}
                       </td>
                       <td>
                         <span className={`status ${recording.status}`}>
@@ -1146,26 +1149,26 @@ export default function App() {
                       <td>
                         <button
                           className="open-button"
-                          aria-label={`Play video ${recording.filename}`}
+                          aria-label={`${recording.status === "ready" ? "Play video" : "View status"} ${recording.camera_name ?? recording.filename} · ${new Date(recording.created_at * 1000).toLocaleString()}`}
                           onClick={() => selectRecording(recording)}
-                        >Play video</button>
+                        >{recording.status === "ready" ? "▶ Play" : "View status"}</button>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            {!filtered.length && (
+            {!filtered.length && !recordingsLoading && !recordingsError && !recordingQuery.error && (
               <div className="empty">
                 <span>▤</span>
                 <h3>
-                  {search
+                  {search || recordingFrom || recordingTo || recordingFilter !== "all" || recordingCameraFilter !== "all"
                     ? "No matching recordings"
                     : "Your library starts here"}
                 </h3>
                 <p>
-                  {search
-                    ? "Try a different filename."
+                  {search || recordingFrom || recordingTo || recordingFilter !== "all" || recordingCameraFilter !== "all"
+                    ? "Try a different filename, date range, camera or status."
                     : "Start a configured camera and verify that the recording service is running."}
                 </p>
               </div>
@@ -1178,14 +1181,14 @@ export default function App() {
               <div>
                 <button
                   className="text-button"
-                  disabled={!offset}
+                  disabled={!offset || recordingsLoading || !!recordingQuery.error}
                   onClick={() => setOffset(Math.max(0, offset - 50))}
                 >
                   ← Previous
                 </button>
                 <button
                   className="text-button"
-                  disabled={recordings.length < 50}
+                  disabled={recordings.length < 50 || recordingsLoading || !!recordingsError || !!recordingQuery.error}
                   onClick={() => setOffset(offset + 50)}
                 >
                   Next →
@@ -1193,7 +1196,7 @@ export default function App() {
               </div>
             </div>
           </section>
-          <aside className="detail panel">
+          <aside id="saved-video-player" className="detail panel">
             <div className="panel-heading">
               <h2>Watch Video</h2>
               <span className="muted">◫</span>
@@ -1201,33 +1204,18 @@ export default function App() {
             {!selectedId ? (
               <div className="detail-empty">
                 <div className="detail-art">▶</div>
-                <h3>Click a video on the left</h3>
+                <h3>Choose a saved video</h3>
                 <p>
                   Pick any saved recording from the list to play it here.
                 </p>
               </div>
             ) : !detail ? (
-              <div className="empty">Loading recording…</div>
+              <div className="empty" role="status">{detailError || "Opening video…"}</div>
             ) : (
               <div className="detail-content">
-                <h3 className="detail-title">{detail.filename}</h3>
-                {detail.status === "ready" && detail.segments.length > 0 && (
-                  <div className="recording-downloads">
-                    <label>Download format
-                      <select disabled={downloadBusy} value={downloadFormat} onChange={(event) => setDownloadFormat(event.target.value)}>
-                        <option value="mp4">MP4 (.mp4)</option>
-                        <option value="mkv">MKV (.mkv)</option>
-                      </select>
-                    </label>
-                    <button type="button" disabled={downloadBusy} onClick={() => void downloadRecording("videos", detail.id)}>Download full video</button>
-                    {segment && <button type="button" disabled={downloadBusy} onClick={() => void downloadRecording("segments", segment.id)}>Download selected clip</button>}
-                    {downloadBusy && <small role="status">Preparing download, please wait...</small>}
-                    {downloadError && <p className="error" role="alert">{downloadError}</p>}
-                    <small>{supportsSavePicker()
-                      ? "Choose a folder and filename in the Save As window. Original quality is preserved."
-                      : "To choose a folder, enable 'Ask where to save each file' in your browser's download settings."}</small>
-                  </div>
-                )}
+                {detailError && <p role="status">{detailError}</p>}
+                <h3 className="detail-title">{detail.camera_name ?? detail.filename}</h3>
+                {detail.camera_name && <small>{new Date(detail.created_at * 1000).toLocaleString()}</small>}
                 <div className="detail-metadata">
                   <span>{duration(detail.duration_seconds)}</span>
                   <span>{size(detail.bytes)}</span>
@@ -1251,15 +1239,14 @@ export default function App() {
                     <span className="small-dot" />
                     <strong>
                       {detail.status === "queued"
-                        ? "Waiting for recording worker"
+                        ? "Waiting to prepare video"
                         : detail.status === "uploading"
-                          ? "Awaiting processing"
-                          : "Creating your segments"}
+                          ? "Uploading video"
+                          : "Preparing video for playback"}
                     </strong>
-                    <progress value={detail.progress} max={100} />
+                    <progress aria-label="Video preparation progress" value={detail.progress} max={100} />
                     <p>
-                      Processing status is shown for retained historical footage.
-                      Processing runs independently.
+                      This page updates automatically when the video is ready.
                     </p>
                   </div>
                 )}
@@ -1269,12 +1256,32 @@ export default function App() {
                       ref={detailVideo}
                       key={segment.id}
                       controls
-                      preload="metadata"
+                      autoPlay
+                      playsInline
+                      preload="auto"
                       src={segment.playback_url}
-                      onLoadedMetadata={() => {
-                        if (detailVideo.current) detailVideo.current.playbackRate = playbackRate;
+                      onLoadStart={event => {
+                        setPlayerBuffering(true); setPlayerError("");
+                        setPlayerMuted(event.currentTarget.muted);
+                      }}
+                      onWaiting={() => setPlayerBuffering(true)}
+                      onTimeUpdate={event => bookmarkPlayback.time(event.currentTarget)}
+                      onPlaying={() => { setPlayerBuffering(false); setPlayerError(""); bookmarkPlayback.playing(); }}
+                      onCanPlay={() => setPlayerBuffering(false)}
+                      onVolumeChange={event => setPlayerMuted(event.currentTarget.muted)}
+                      onLoadedMetadata={event => {
+                        const player = event.currentTarget;
+                        player.playbackRate = playbackRate;
+                        if (bookmarkPlayback.metadata(player)) return;
+                        void player.play().catch(error => {
+                          if (error.name === "NotAllowedError" && player === detailVideo.current) {
+                            player.muted = true;
+                            void player.play().catch(() => {});
+                          }
+                        });
                       }}
                       onEnded={() => {
+                        if (bookmarkPlayback.ended()) return;
                         if (!autoAdvance || !detail) return;
                         const currentIndex = detail.segments.findIndex((item) => item.id === segment.id);
                         if (currentIndex >= 0 && currentIndex + 1 < detail.segments.length) {
@@ -1282,11 +1289,12 @@ export default function App() {
                           setPlayerError("");
                         }
                       }}
-                      onError={() =>
+                      onError={() => {
+                        setPlayerBuffering(false);
                         setPlayerError(
-                          "Playback unavailable. Refresh your session or try another segment.",
-                        )
-                      }
+                          "This clip could not play. Retry playback or choose another clip.",
+                        );
+                      }}
                     />
                     <div className="player-toolbar">
                       <span>
@@ -1317,11 +1325,43 @@ export default function App() {
                         </label>
                       </div>
                     </div>
+                    {playerBuffering && !playerError && <p role="status">Loading video…</p>}
+                    {playerMuted && <button type="button" className="secondary" onClick={() => {
+                      if (detailVideo.current) detailVideo.current.muted = false;
+                    }}>Turn sound on</button>}
                     {playerError && (
                       <p className="error" role="alert">
                         {playerError}
+                        <button type="button" className="secondary" onClick={() => {
+                          setPlayerError("");
+                          detailVideo.current?.load();
+                        }}>Retry playback</button>
                       </p>
                     )}
+                  </div>
+                )}
+                {segment && <PlaybackReview player={detailVideo} segmentId={segment.id} onManualSeek={bookmarkPlayback.cancel} />}
+                {detail.status === "ready" && <details className="feature-disclosure" onToggle={event => setBookmarksOpen(event.currentTarget.open)}><summary>Bookmarks — mark an incident</summary><div className="feature-content">
+                  {bookmarkPlayback.label && <p role="status">{bookmarkPlayback.label} <button type="button" className="secondary" onClick={() => { bookmarkPlayback.cancel(); detailVideo.current?.pause(); }}>Stop bookmark review</button></p>}
+                  {bookmarksOpen && <RecordingBookmarks key={detail.id} recordingId={detail.id} duration={detail.duration_seconds} canManage={session.permissions.includes("recording.manage")}
+                    onSeek={bookmarkPlayback.start} currentSeconds={() => detailVideo.current && segment && detailVideo.current.readyState >= 1 ? segment.start_seconds + detailVideo.current.currentTime : null} />}
+                </div></details>}
+                {detail.status === "ready" && session.permissions.includes("recording.manage") && <RecordingIntegrity key={detail.id} recordingId={detail.id} />}
+                {detail.status === "ready" && detail.segments.length > 0 && (
+                  <div className="recording-downloads">
+                    <label>Download format
+                      <select disabled={downloadBusy} value={downloadFormat} onChange={(event) => setDownloadFormat(event.target.value)}>
+                        <option value="mp4">MP4 (.mp4)</option>
+                        <option value="mkv">MKV (.mkv)</option>
+                      </select>
+                    </label>
+                    <button type="button" disabled={downloadBusy} onClick={() => void downloadRecording("videos", detail.id)}>Download full video</button>
+                    {segment && <button type="button" disabled={downloadBusy} onClick={() => void downloadRecording("segments", segment.id)}>Download selected clip</button>}
+                    {downloadBusy && <small role="status">Preparing download, please wait...</small>}
+                    {downloadError && <p className="error" role="alert">{downloadError}</p>}
+                    <small>{supportsSavePicker()
+                      ? "Choose a folder and filename in the Save As window. Original quality is preserved."
+                      : "To choose a folder, enable 'Ask where to save each file' in your browser's download settings."}</small>
                   </div>
                 )}
                 {detail.status === "ready" && (
@@ -1335,6 +1375,7 @@ export default function App() {
                           className={`segment ${segment?.id === item.id ? "active" : ""}`}
                           key={item.id}
                           onClick={() => {
+                            bookmarkPlayback.cancel();
                             setSegment(item);
                             setPlayerError("");
                           }}
@@ -1351,7 +1392,8 @@ export default function App() {
                           </span>
                           <span className="segment-size">
                             {size(item.bytes)}
-                          </span>Play video</button>
+                          </span>
+                        </button>
                       ))}
                     </div>
                   </>
@@ -1440,13 +1482,15 @@ export default function App() {
         )}
         </div>
         {userDialog && (
-          <div className="dialog-backdrop" role="presentation" onClick={() => setUserDialog(null)}>
-            <form className="camera-dialog user-dialog" onSubmit={(event) => void saveUser(event)} onClick={(event) => event.stopPropagation()}>
+          <div className="dialog-backdrop" role="presentation" onClick={() => { if (!userSaving) setUserDialog(null); }}>
+            <form ref={userDialogRef} tabIndex={-1} className="camera-dialog user-dialog" role="dialog" aria-modal="true" aria-label={userDialog.mode === "create" ? "Create user" : userDialog.mode === "edit" ? "Edit user" : "Reset password"} aria-busy={userSaving} onSubmit={(event) => void saveUser(event)} onClick={(event) => event.stopPropagation()}>
               <div className="dialog-header-row">
                 <div className="eyebrow">ACCOUNT SECURITY</div>
-                <button type="button" className="dialog-close" aria-label="Close dialog" onClick={() => setUserDialog(null)}>×</button>
+                <button type="button" className="dialog-close" aria-label="Close dialog" disabled={userSaving} onClick={() => setUserDialog(null)}>×</button>
               </div>
               <h2>{userDialog.mode === "create" ? "Create user" : userDialog.mode === "edit" ? "Edit user" : "Reset password"}</h2>
+              {error && <div className="error" role="alert">{error}</div>}
+              <fieldset className="dialog-fields" disabled={userSaving}>
               {userDialog.mode !== "password" && <>
                 <label htmlFor="user-full-name">Full name</label>
                 <input id="user-full-name" value={userForm.full_name} onChange={(event) => setUserForm({ ...userForm, full_name: event.target.value })} required maxLength={120} />
@@ -1470,26 +1514,32 @@ export default function App() {
                 <label htmlFor="reset-password">New password (12+ characters)</label>
                 <input id="reset-password" type="password" value={userForm.password} onChange={(event) => setUserForm({ ...userForm, password: event.target.value })} required minLength={12} maxLength={256} autoComplete="new-password" />
               </>}
-              <div className="dialog-actions"><button type="button" className="secondary" onClick={() => setUserDialog(null)}>Cancel</button><button className="primary" disabled={userSaving}>{userSaving ? "Saving…" : "Save changes"}</button></div>
+              </fieldset>
+              <div className="dialog-actions"><button type="button" className="secondary" disabled={userSaving} onClick={() => setUserDialog(null)}>Cancel</button><button className="primary" disabled={userSaving}>{userSaving ? "Saving…" : "Save changes"}</button></div>
             </form>
           </div>
         )}
-        {rtspDialog && <div className="dialog-backdrop" role="presentation" onClick={() => { setRtspDialog(false); setRtspUrl(""); setRtspPreviewUrl(""); }}>
-          <form className="camera-dialog" onSubmit={(event) => { event.preventDefault(); void createRtspCamera(); }} onClick={(event) => event.stopPropagation()}>
+        {rtspDialog && <div className="dialog-backdrop" role="presentation" onClick={() => { if (!cameraSaving) setRtspDialog(false); }}>
+          <form ref={cameraDialogRef} tabIndex={-1} className="camera-dialog camera-add-dialog" role="dialog" aria-modal="true" aria-label="Add New Camera" aria-busy={cameraSaving} onSubmit={(event) => { event.preventDefault(); void createRtspCamera(event.currentTarget); }} onClick={(event) => event.stopPropagation()}>
             <div className="dialog-header-row">
               <div className="eyebrow">NEW CAMERA</div>
-              <button type="button" className="dialog-close" aria-label="Close dialog" onClick={() => { setRtspDialog(false); setRtspUrl(""); setRtspPreviewUrl(""); }}>×</button>
+              <button type="button" className="dialog-close" aria-label="Close dialog" disabled={cameraSaving} onClick={() => { setRtspDialog(false); }}>×</button>
             </div>
             <h2>Add New Camera</h2>
-            <p>Enter a simple camera name and paste its CCTV stream link (ask technician if needed).</p>
+            <p>The camera starts automatically after saving.</p>
             {error && <div className="error" role="alert">{error}</div>}
+            <fieldset className="dialog-fields" disabled={cameraSaving}>
             <label htmlFor="rtsp-name">Camera Name</label><input id="rtsp-name" value={cameraName} onChange={(event) => setCameraName(event.target.value)} placeholder="e.g. Main Gate Camera" required maxLength={120} autoFocus />
             <label htmlFor="rtsp-location">Location (optional)</label><input id="rtsp-location" value={cameraLocation} onChange={(event) => setCameraLocation(event.target.value)} placeholder="e.g. Main Building" maxLength={200} />
-            <label htmlFor="rtsp-url">Camera Link (RTSP)</label><input id="rtsp-url" type="text" spellCheck={false} value={rtspUrl} onChange={(event) => setRtspUrl(event.target.value)} placeholder="rtsp://user:password@camera-ip:554/stream" required maxLength={2000} autoComplete="off" />
-            <label htmlFor="rtsp-preview-url">Low-Data Preview Link (optional)</label><input id="rtsp-preview-url" type="text" spellCheck={false} value={rtspPreviewUrl} onChange={(event) => setRtspPreviewUrl(event.target.value)} placeholder="rtsp://camera-ip:554/substream" maxLength={2000} autoComplete="off" />
-            <div className="dialog-actions"><button type="button" className="secondary" onClick={() => { setRtspDialog(false); setRtspUrl(""); setRtspPreviewUrl(""); }}>Cancel</button><button className="primary" disabled={cameraSaving}>{cameraSaving ? "Saving…" : "Save Camera"}</button></div>
+            <CameraSourceFields />
+            </fieldset>
+            <div className="dialog-actions"><button type="button" className="secondary" disabled={cameraSaving} onClick={() => { setRtspDialog(false); }}>Cancel</button><button className="primary" disabled={cameraSaving}>{cameraSaving ? "Saving…" : "Save Camera"}</button></div>
           </form>
         </div>}
+        {viewsOpen && session.permissions.includes("camera.read") && createPortal(<ToolDialog title="My camera views" onClose={() => setViewsOpen(false)}>
+          <SavedLayouts cameraIds={viewSaveOrder.filter(id => visibleCameras.some(camera => camera.id === id))} gridColumns={camerasPerPage === 16 ? "4" : "3"} selected={selectedLayout} onSelect={selectLayout} />
+          <p>Saved views keep your cameras together. The existing 6/9/16 grids stay unchanged. Close this window to watch the selected view.</p>
+        </ToolDialog>, document.fullscreenElement ?? workspaceRef.current ?? document.body)}
         {toasts.length > 0 && (
           <div className="toast-stack" aria-live="polite">
             {toasts.map((toast) => (

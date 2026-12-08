@@ -31,7 +31,7 @@ def product(tmp_path):
 def test_production_has_no_ingestion_or_simulation_routes(product):
     routes = {(route.path, method) for route in product.app.routes for method in getattr(route, "methods", [])}
     for path in ("/api/videos", "/api/videos/{video_id}/retry", "/api/cameras",
-                 "/api/cameras/{camera_id}/ai/detections"):
+                 "/api/cameras/{camera_id}/ai/detections", "/api/cameras/{camera_id}/{action}"):
         assert (path, "POST") not in routes
     assert product.get("/docs").status_code == 404
     assert product.get("/openapi.json").status_code == 404
@@ -57,7 +57,7 @@ def test_legacy_footage_preserved_without_virtual_controls(product):
 
 
 @pytest.mark.parametrize("url", ["rtsp://127.0.0.1/a", "rtsp://169.254.169.254/a", "rtsp://[::1]/a",
-                                     "rtsp://camera.example/a", "rtsp://192.168.51.1/a", "file:///etc/passwd"])
+                                     "rtsp://camera.example/a", "rtsp://0.0.0.1/a", "file:///etc/passwd"])
 def test_camera_network_denials(product, url):
     response = product.post("/api/cameras/rtsp", json={"name": "Unauthorized", "url": url},
                             headers={"X-VMS-Request": "1"})
@@ -65,14 +65,17 @@ def test_camera_network_denials(product, url):
     assert url not in response.text
 
 
-def test_allowed_camera_and_preview_policy(product):
-    payload = {"name": "Authorized", "url": "rtsp://user:secret@192.168.50.10/live"}
+def test_allowed_camera_and_preview_policy(product, monkeypatch):
+    monkeypatch.setattr(product.app.state.resource_guard, "snapshot", lambda: {"admit_new": True})
+    payload = {"name": "Authorized", "url": "rtsp://user:secret@192.168.50.10/live", "auto_start": False}
     headers = {"X-VMS-Request": "1"}
     assert product.post("/api/cameras/rtsp", json={**payload, "preview_url": "rtsp://127.0.0.1/sub"}, headers=headers).status_code == 400
     response = product.post("/api/cameras/rtsp", json=payload, headers=headers)
     assert response.status_code == 201
     assert "secret" not in response.text
-    assert response.json()["recording_status"] == "stopped"
+    assert response.json()["status"] == "running"  # The legacy false flag cannot disable automatic connection.
+    for action in ("start", "stop", "restart"):
+        assert product.post(f"/api/cameras/{response.json()['id']}/{action}", headers=headers).status_code == 404
     assert not allowed_camera_url(payload["url"], [])
 
 

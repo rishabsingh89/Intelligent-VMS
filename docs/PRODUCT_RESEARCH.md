@@ -1,3 +1,78 @@
+# Operator workflow follow-up — 2026-12-03
+
+Source implementation is complete for the four bounded workflows below. This is
+not parity with every commercial VMS, ONVIF certification, or production approval.
+The older milestones below remain historical; their missing-feature lists are
+superseded only where this section explicitly records an implementation.
+
+## Research translated into this implementation
+
+- [AXIS Camera Station Pro feature guide](https://help.axis.com/en-us/axis-camera-station-pro-feature-guide)
+  describes live views, recorded-video investigation and recording configuration.
+  We implemented personal saved camera layouts and weekly recording policies.
+- [Milestone bookmark guide](https://doc.milestonesys.com/xprotect/xprotect-smart-client/2026r1/en/add-or-edit-bookmarks)
+  informed named, annotated time-range bookmarks. Our bookmarks are metadata, not
+  evidence retention holds; the existing Lock Video control remains separate.
+- [Milestone web-client recording guide](https://doc.milestonesys.com/xprotect/xprotect-web-client/2026r1/en/managing-camera-recordings)
+  informed recording investigation controls. Our date, status, camera and filename
+  filters now execute server-side before pagination, not only on the current page.
+- [Nx Witness FAQ](https://www.networkoptix.com/nx-witness/faq) describes flexible
+  layouts and recording schedules. Our independent implementation saves ordered
+  camera IDs and uses explicit IANA timezone, weekday and time-window policies.
+- [ONVIF Profile T](https://www.onvif.org/profiles/profile-t/) includes streaming,
+  events and other interoperability capabilities. RTSP codec tests do not establish
+  Profile T conformance; discovery/PTZ/event integration remains separate work.
+
+## Operator behavior and boundaries
+
+1. Live Cameras: choose 1–4 grid columns, filter the desired cameras, then save a
+   named layout. Up to 20 layouts per user and 64 ordered camera entries per layout;
+   another user, including an administrator, cannot read/delete your layouts.
+   Deleted/unavailable cameras are skipped when applying a saved layout.
+2. Saved Videos: search stored creation timestamps using local-time inputs converted
+   to Unix seconds; bounds are inclusive. `processing` is exact, not a group of
+   queued/uploading states. All omits the status query parameter. Results remain
+   paginated. These timestamps are not reinterpreted as camera capture timestamps.
+3. Ready recordings: add a title, notes and finite time bounds within duration.
+   Range bookmarks drive segment playback; point bookmarks seek and pause.
+   Recording-management permission is required for mutations. Deleting footage
+   cascades its bookmarks; bookmarks alone never prevent retention deletion.
+4. Manage Cameras: select a camera, choose continuous or scheduled recording and
+   save the timezone/windows. Monday=0 through Sunday=6; windows are start-inclusive
+   and end-exclusive. Split overnight windows at midnight. At most 64 windows;
+   overlaps on a weekday are rejected. An empty scheduled policy records nothing.
+   Existing cameras without a policy remain continuous. A stopped camera stays
+   stopped; a started camera retains live access outside recording windows.
+   The recorder reconciles approximately every five seconds; process startup,
+   shutdown and source keyframes mean boundaries are not frame-exact. DST follows
+   local wall time: repeated times can run twice, skipped times do not run.
+
+## Verification and remaining scope
+
+- Combined Python suite: 310 tests and 61 subtests passed; frontend suite: 16 Node
+  test entries passed. TypeScript/Vite production build passed. Temporary SQLite
+  fresh-install and 0006→0008 upgrade/idempotence tests preserve evidence metadata.
+- Browser smoke against the real API and temporary SQLite verified login, schedule
+  save, bookmark creation, layout save, persistence after reload, and exact status
+  filtering. This used stopped synthetic cameras and metadata-only recordings:
+  it does not qualify real live feeds or bookmarked media playback in browsers.
+- Isolated PostgreSQL 18 validation subsequently passed: fresh install, 0006→0008
+  upgrade, idempotence, protected evidence preservation, schedule/bookmark/search
+  routes and the concurrent max-20 layout constraint. Its disposable tmpfs-backed
+  container was removed; no customer database or volume was accessed.
+- Still outstanding: target-camera compatibility, ONVIF discovery/PTZ/events,
+  motion-triggered pre/post recording, edge retrieval, fine-grained per-camera
+  authorization, federation and sustained capacity. Synthetic Docker takeover,
+  service restart and backup/restore checks passed; target-server disaster recovery
+  still needs separate validation.
+  These are not silently approximated by the four workflows above.
+- The `review-20261203` API and web Docker images now include these workflows;
+  the earlier codec-check image does not. See
+  [production readiness](PRODUCTION_READINESS.md) for exact identities, scan
+  findings and acceptance scope. No customer deployment or footage was modified.
+
+---
+
 # Current update — 2026-11-27
 
 **Internal release candidate; customer rollout remains blocked.** Actual Docker

@@ -15,7 +15,7 @@ from backend.app.main import client_address
 from backend.app.models.recordings import cameras, segments, videos
 from backend.app.services.login_limiter import LoginLimiter
 from backend.app.services.recordings import list_cameras
-from backend.app.services.rtsp import MediaMTXHub, create_rtsp_camera
+from backend.app.services.rtsp import MediaMTXHub, admit_rtsp_camera, create_rtsp_camera
 from services.recording_engine.rtsp_recorder import publish_segment
 from services.recording_engine.retention import retention_cycle
 
@@ -62,6 +62,7 @@ def test_mediamtx_hub_registers_encrypted_source_without_exposing_it(tmp_path):
     source = "rtsp://operator:private@127.0.0.1/live"
     preview = "rtsp://operator:other-private@127.0.0.1/sub"
     camera_id = create_rtsp_camera(engine, secret, "Entrance", "Lobby", source, preview)
+    assert admit_rtsp_camera(engine, camera_id, 0)
     hub = MediaMTXHub(engine, secret, "http://mediamtx:9997", "vms-api", "test-key")
     calls = []
 

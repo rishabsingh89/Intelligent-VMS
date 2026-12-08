@@ -88,7 +88,7 @@ def retention_cycle(engine, settings, dry_run=False):
     if low > 0 and free < low:
         _record_audit(engine, "storage_low_disk_warning", f"free_bytes_{free}")
 
-    clearing_space = low > 0 and free < low
+    clearing_space = low > 0 and free < max(low * 2, high)
     candidates = []
     protected_skipped = 0
     for row in rows:
@@ -210,11 +210,19 @@ def main():
             if args.dry_run or args.once:
                 break
             waited = 0
+            low_free = settings.get("min_free_bytes", 0)
+            high_free = settings.get("retention_free_high_bytes", 0)
             while waited < cycle_seconds and not stopping.is_set():
                 step = min(30, cycle_seconds - waited)
                 stopping.wait(step)
                 waited += step
                 touch_heartbeat()
+                if not stopping.is_set() and low_free > 0:
+                    try:
+                        if shutil.disk_usage(settings["storage"]).free < max(low_free * 2, high_free):
+                            break
+                    except OSError:
+                        pass
     finally:
         engine.dispose()
 

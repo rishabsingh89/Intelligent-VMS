@@ -2,7 +2,6 @@
 :root { --ws-mint:#24548a; --ws-cyan:#24548a; font-family:"Segoe UI",Arial,sans-serif; }
 body { background:#f3f6fa; }
 .workspace::before,.hero-boost-banner::after { display:none; }
-.workspace *, .workspace *::before, .workspace *::after { animation:none !important; }
 h1 { font-size:clamp(25px,2.4vw,34px); letter-spacing:-.8px; }
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible { outline:3px solid #4682c2; outline-offset:3px; }
 input:focus,select:focus { border-color:#35669d; box-shadow:0 0 0 3px #35669d20; }

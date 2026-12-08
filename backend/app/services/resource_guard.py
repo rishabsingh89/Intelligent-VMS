@@ -39,15 +39,31 @@ class ResourceGuard:
                                storage=psutil.disk_usage(str(self.settings["storage"])).percent)
             except (OSError, psutil.Error):
                 pass  # Missing essential telemetry blocks allocation, not recording.
+            host_metrics = dict(metrics)
+            container_limits = {"cpu_cores": None, "memory_limit_bytes": None, "memory_working_set_bytes": None}
             # Docker's visible host RAM is not its memory allocation. Consider both.
             try:
                 limit = int(Path("/sys/fs/cgroup/memory.max").read_text())
                 used = int(Path("/sys/fs/cgroup/memory.current").read_text())
+                # Recording I/O fills reclaimable page cache inside the cgroup.
+                # Match working-set accounting: inactive file cache can be
+                # reclaimed by the kernel and is not application RAM pressure.
+                # Missing/malformed stats fall back to the conservative raw use.
+                try:
+                    stats = dict(line.split() for line in Path("/sys/fs/cgroup/memory.stat").read_text().splitlines())
+                    inactive_file = int(stats.get("inactive_file", "0"))
+                    if 0 <= inactive_file <= used:
+                        used -= inactive_file
+                except (OSError, ValueError):
+                    pass
                 metrics["ram"] = max(metrics["ram"] or 0, used * 100 / limit)
+                container_limits.update(memory_limit_bytes=limit, memory_working_set_bytes=used)
             except (OSError, ValueError, ZeroDivisionError):
                 pass
             try:
                 quota, period = map(int, Path("/sys/fs/cgroup/cpu.max").read_text().split())
+                if quota > 0 and period > 0:
+                    container_limits["cpu_cores"] = quota / period
                 usage = int(dict(line.split() for line in Path("/sys/fs/cgroup/cpu.stat").read_text().splitlines())["usage_usec"])
                 if self.previous_cpu:
                     elapsed, old_usage = self.previous_cpu
@@ -94,7 +110,16 @@ class ResourceGuard:
                 except (OSError, ValueError, KeyError, TypeError):
                     host_stale = True
             thresholds = self.settings.get("resource_thresholds", (75, 80, 85))
-            level = pressure_level(metrics, thresholds)
+            admission_metrics = {k: v for k, v in metrics.items() if k != "storage"}
+            level = pressure_level(admission_metrics, thresholds)
+            storage_percent = metrics.get("storage")
+            storage_warning = (
+                storage_percent is not None
+                and math.isfinite(storage_percent)
+                and storage_percent >= thresholds[0]
+            )
+            if storage_warning and level == "normal":
+                level = "warn"
             required = set(self.settings.get("resource_required_metrics", [])) | {"cpu", "ram", "storage"}
             missing = sorted(key for key in required if metrics.get(key) is None)
             if host_stale or missing:
@@ -103,9 +128,12 @@ class ResourceGuard:
             levels = ["normal", "warn", "reduce", "block"]
             if previous in levels[1:] and levels.index(previous) > levels.index(level):
                 release = thresholds[levels.index(previous)-1] - self.settings.get("resource_hysteresis", 3)
-                if max((v for v in metrics.values() if v is not None), default=0) >= release:
+                relevant = metrics if previous == "warn" else admission_metrics
+                if max((v for v in relevant.values() if v is not None), default=0) >= release:
                     level = previous
             result = {"sampled_at": time.time(), "metrics": metrics, "level": level,
+                      "storage_warning": storage_warning,
+                      "host_metrics": host_metrics, "container_limits": container_limits,
                       "thresholds": list(thresholds), "unknown": [k for k,v in metrics.items() if v is None],
                       "host_telemetry_stale": host_stale, "missing_required": missing,
                       "admit_new": level != "block", "optional_processing": level not in {"reduce", "block"},

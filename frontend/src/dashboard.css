@@ -213,3 +213,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .login-card { margin: 22px auto 30px; width: calc(100% - 32px); padding: 26px; }
   .login-card-icon { margin-bottom: 18px; }
 }
+
+.recording-now { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem 1rem; padding: .85rem 1rem; margin-bottom: .75rem; }
+.recording-now strong { color: #176646; }
+.library > details > summary { cursor: pointer; padding: .6rem 1rem; }
+

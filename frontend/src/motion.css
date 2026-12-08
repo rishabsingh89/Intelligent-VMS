@@ -1,0 +1,74 @@
+/* Shared motion timing; layout and live video positions stay stable. */
+:root {
+  --motion-fast: 140ms;
+  --motion-normal: 220ms;
+  --motion-ease: cubic-bezier(.22, 1, .36, 1);
+}
+
+button, a, input, select, textarea, summary {
+  transition: background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease, color var(--motion-fast) ease,
+    box-shadow var(--motion-normal) ease, opacity var(--motion-fast) ease,
+    transform var(--motion-fast) var(--motion-ease);
+}
+
+.page-stage { animation: ui-fade var(--motion-normal) ease backwards; }
+.page-stage .panel, .page-stage .launcher-card, .login-form-card {
+  animation: ui-fade 280ms ease backwards;
+}
+.dialog-backdrop { animation: ui-fade 160ms ease backwards; }
+.camera-dialog, .command-palette, .location-context-menu {
+  transform-origin: top center;
+  animation: ui-pop var(--motion-normal) var(--motion-ease) backwards;
+}
+.toast-item, .success-note, .error {
+  animation: ui-notice var(--motion-normal) var(--motion-ease) backwards;
+}
+.tree-cam-items, .detail-content, .login-introduction {
+  animation: ui-fade 180ms ease backwards;
+}
+
+.sidebar-nav button, .workspace-tabs button, .pill-btn,
+.tree-station-btn, .tree-cam-btn, .segment, .recording-link {
+  transition: background-color var(--motion-normal) ease,
+    border-color var(--motion-normal) ease, color var(--motion-fast) ease,
+    box-shadow var(--motion-normal) ease, transform var(--motion-normal) var(--motion-ease);
+}
+.meter-fill {
+  transition: width 500ms var(--motion-ease);
+}
+tbody tr { transition: background-color var(--motion-fast) ease; }
+
+@media (hover: hover) and (pointer: fine) {
+  .launcher-card:hover, .overview-tile:hover {
+    transform: translateY(-3px);
+  }
+  button:not(:disabled):not([draggable="true"]):active {
+    transform: translateY(1px);
+  }
+}
+
+@keyframes ui-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ui-pop {
+  from { opacity: 0; transform: translateY(6px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ui-notice {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Live pixels and drag/drop targets must not move because of decorative motion. */
+.camera-wall, .camera-wall-slot, .camera-card, .camera-screen, .rtsp-stream {
+  animation: none;
+  transition: none;
+}
+.camera-card:hover { transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

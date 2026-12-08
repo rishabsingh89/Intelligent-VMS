@@ -3,16 +3,22 @@ from uuid import uuid4
 
 from sqlalchemy import delete, func, select, update
 
-from backend.app.models.recordings import cameras, segments, videos
+from backend.app.models.recordings import cameras, rtsp_cameras, segments, videos
+
+
+def recording_query():
+    return select(videos, rtsp_cameras.c.name.label("camera_name")).outerjoin(
+        rtsp_cameras, rtsp_cameras.c.id == videos.c.camera_id)
 
 
 def list_videos(engine, limit=100, offset=0, camera_id=None, query_text=None):
     with engine.connect() as connection:
-        query = select(videos)
+        query = recording_query()
         if camera_id:
             query = query.where(videos.c.camera_id == camera_id)
         if query_text:
-            query = query.where(videos.c.filename.ilike(f"%{query_text.strip()}%"))
+            pattern = f"%{query_text.strip()}%"
+            query = query.where(videos.c.filename.ilike(pattern) | rtsp_cameras.c.name.ilike(pattern))
         rows = connection.execute(
             query.order_by(videos.c.created_at.desc()).limit(limit).offset(offset)
         )
@@ -21,12 +27,14 @@ def list_videos(engine, limit=100, offset=0, camera_id=None, query_text=None):
 
 def public_video(row):
     row.pop("lease_token", None)
+    if row.get("camera_id") and row.get("duration_seconds") is not None:
+        row["partial_recording"] = row["duration_seconds"] < row["segment_seconds"] - 5
     return row
 
 
 def get_video(engine, video_id):
     with engine.connect() as connection:
-        row = connection.execute(select(videos).where(videos.c.id == video_id)).mappings().first()
+        row = connection.execute(recording_query().where(videos.c.id == video_id)).mappings().first()
         if row is None:
             return None
         result = public_video(dict(row))
