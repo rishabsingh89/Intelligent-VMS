@@ -82,7 +82,7 @@ services:
     networks: [control, egress]
     mem_limit: ${VMS_API_MEMORY:-768m}
     cpus: ${VMS_API_CPUS:-2}
-    pids_limit: ${VMS_API_PIDS:-128}
+    pids_limit: ${VMS_API_PIDS:-512}
     depends_on:
       recording-init: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
@@ -102,7 +102,7 @@ services:
     networks: [control, egress]
     mem_limit: ${VMS_RECORDER_MEMORY:-2g}
     cpus: ${VMS_RECORDER_CPUS:-4}
-    pids_limit: ${VMS_RECORDER_PIDS:-256}
+    pids_limit: ${VMS_RECORDER_PIDS:-4096}
     command: [python, -m, services.recording_engine.rtsp_recorder]
     depends_on:
       recording-api: {condition: service_healthy}

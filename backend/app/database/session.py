@@ -4,6 +4,8 @@ from sqlalchemy.engine import make_url
 
 from backend.app.models.recordings import metadata
 from backend.app.models import users as user_models
+from backend.app.models import recording_policy as recording_policy_models
+from backend.app.models import operator_workflows as operator_workflow_models
 
 
 def create_database(url, pool_size=5, max_overflow=5, pool_recycle=1800):

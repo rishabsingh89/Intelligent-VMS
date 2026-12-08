@@ -2,7 +2,15 @@
 
 **Status: NOT APPROVED for commercial rollout (Engineering candidate with server/hardware/legal gates open).**
 
-Latest 2026-12-02 update: [production hardening and deployed evidence](PRODUCTION_READINESS.md).
+Latest 2026-12-03 update: [review images, workflow tests and codec/security evidence](PRODUCTION_READINESS.md).
+The new review candidate supersedes earlier image counts: API 4 High, PostgreSQL
+34 inherited-layer High findings; web/Redis/MediaMTX zero High/Critical. These are
+not waived. PostgreSQL fresh-install/upgrade/concurrency tests and new-image
+codec checks pass. New-image isolated Docker acceptance also passed: TLS/login,
+HLS/recording, operator workflows, recorder takeover, service restart recovery and
+DB/footage restore. These use synthetic sources and 10-second segments, not the
+required target-server soak or 1800-second qualification. Production-hardware
+gates below remain open.
 Application revision `abd202c` passed 173 local Python tests, 15 frontend test entries,
 both hosted CI jobs and the updated local Docker HTTPS smoke checks. The final API
 image still has 4 High findings; the web image has none. These results supersede
@@ -38,7 +46,7 @@ older local test/scan counts below, but do not close physical-server release gat
 - [ ] Validate multi-worker distributed failover (`compose.distributed-recorders.yml`) against live PostgreSQL + MediaMTX streams.
 - [ ] Validate physical CCTV camera models, ONVIF/H.265/browser compatibility matrix, and browser HLS/WebRTC playback under load.
 - [ ] Complete isolated backup/restore & DB/network/storage fault-injection drills (`scripts/backup_restore.ps1`) and clean-environment installation test.
-- [ ] Resolve/review the 2026-12-02 Docker Scout findings: API 99, web 1, PostgreSQL 35 raw (34 reference a removed base-layer helper); Redis and MediaMTX have no High/Critical findings. All portable images scanned; optional AI/Valkey need separate qualification. See [current server evidence](release-evidence/server-handoff-2026-12-02.json).
+- [ ] Resolve/review the 2026-12-03 review-image Docker Scout findings: API 4 High, PostgreSQL 34 High inherited-layer findings associated with a removed helper; web, Redis and MediaMTX have no High/Critical findings. All five portable images scanned; optional AI/Valkey need separate qualification. See [current review evidence](PRODUCTION_READINESS.md).
 - [ ] Complete commercial licensing sign-off (choose Valkey vs Redis, confirm FFmpeg GPL source compliance & codec patents, approve AI weight terms, confirm Docker Desktop/Engine licensing).
 
 ## Production-Server Validation Procedure (Not Yet Executed)

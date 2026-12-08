@@ -1,0 +1,23 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import {execFileSync as run} from 'node:child_process';
+const baseline = process.argv[2];
+if (!baseline) throw Error('Pass the original r10 TAR');
+const name = 'vms-server-update-20261206-r11';
+const out = path.resolve('releases', name);
+fs.mkdirSync(out, {recursive:true});
+if (fs.existsSync(out + '.tar')) throw Error('Release already exists');
+let apply = run('tar', ['-xOf', baseline, 'vms-server-update-20261205-r10/apply.sh'], {encoding:'utf8'});
+apply = apply.replaceAll('r10', 'r11').replaceAll('R10', 'R11');
+apply = apply.replace('review-20261203$@', '(review-20261203|server-r10)$@');
+fs.writeFileSync(path.join(out, 'apply.sh'), apply.replaceAll('\r\n','\n'));
+run('docker', ['save', '-o', path.join(out,'images.tar'), 'intelligent-vms-api:server-r11', 'intelligent-vms-web:server-r11'], {stdio:'inherit'});
+fs.writeFileSync(path.join(out,'README.txt'), `R11 cumulative Linux amd64 update\nIncludes current workspace API, migrations, recorder, compiled frontend and web proxy.\nReplaces R10: R10 does not need to be applied first. Existing r3 portable installation required.\nLive recovery: API now restores admitted media paths independently of recorder supervision.\nExisting settings, database and recording volumes are retained. Services briefly restart.\n\nUpload TAR and .sha256 to server, then:\nsha256sum -c ${name}.tar.sha256\ntar -xf ${name}.tar\nsudo bash ${name}/apply.sh /absolute/path/to/existing-installation\n\nUse the EXISTING configured installation path, not this update folder.\nRefresh browser after update; check live view, recording, playback and status.sh.\nUpdater prints backup Compose path; restore that file and use existing start.sh to roll back software.\nMigrations remain applied. Back up database using existing backup.sh before updating.\nNo camera credentials or footage included. No build or internet required on server.\nValidation: Linux image builds, synthetic codec checks, 13 control/scaling tests passed.\nReal-server camera reproduction and long-running soak test not performed; screenshot root cause is not confirmed.\n`);
+async function hash(file) { const h=crypto.createHash('sha256'); for await(const chunk of fs.createReadStream(file)) h.update(chunk); return h.digest('hex'); }
+const lines=[];
+for(const file of ['apply.sh','images.tar','README.txt']) lines.push(`${await hash(path.join(out,file))}  ${file}`);
+fs.writeFileSync(path.join(out,'SHA256SUMS'), lines.join('\n')+'\n');
+run('tar',['-cf',out+'.tar','-C',path.dirname(out),name]);
+fs.writeFileSync(out+'.tar.sha256', `${await hash(out+'.tar')}  ${name}.tar\n`);
+console.log(out+'.tar');

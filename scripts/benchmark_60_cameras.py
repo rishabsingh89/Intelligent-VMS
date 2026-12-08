@@ -143,8 +143,7 @@ def main():
             if "rtsp://" in json.dumps(camera):
                 raise RuntimeError("Credential/source URL leaked in camera response")
             cameras.append(camera["id"])
-            _result, latency_start, _ = request(args.api, f"/api/cameras/{camera['id']}/start", cookie, "POST")
-            latencies.extend([latency, latency_start])
+            latencies.append(latency)
         time.sleep(min(10, args.duration))
         remaining = max(0, args.duration - 10)
         time.sleep(remaining)

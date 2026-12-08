@@ -1,0 +1,310 @@
+﻿/* Presentation-only redesign. The camera wall's geometry stays in cctv-wall.css. */
+:root {
+  color-scheme: light;
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  color: #182b42;
+  background: #f2f5f9;
+  --ui-ink: #182b42;
+  --ui-muted: #52657a;
+  --ui-border: #d8e1eb;
+  --ui-blue: #235d9f;
+  --ui-surface: #fff;
+}
+body, .workspace { color: var(--ui-ink); background: #f2f5f9; }
+.workspace h1, .workspace h2, .workspace h3 { color: var(--ui-ink); }
+.workspace p { color: var(--ui-muted); }
+.workspace :focus-visible, .police-login :focus-visible {
+  outline: 3px solid #2473bf;
+  outline-offset: 3px;
+}
+.workspace button:hover:not(:disabled), .police-login button:hover:not(:disabled) { filter: none; }
+.workspace input, .workspace select, .workspace textarea {
+  color: var(--ui-ink);
+  border-color: #afbecf;
+  background: #fff;
+  accent-color: var(--ui-blue);
+}
+.workspace input:focus, .workspace select:focus, .workspace textarea:focus {
+  border-color: var(--ui-blue);
+  box-shadow: 0 0 0 3px #235d9f15;
+}
+.workspace .primary {
+  color: #fff; background: var(--ui-blue); border: 1px solid var(--ui-blue);
+  box-shadow: none; font-weight: 600;
+}
+.workspace .primary:hover:not(:disabled) { background: #174a83; border-color: #174a83; transform: none; }
+.workspace .secondary {
+  color: #284867; background: #fff; border: 1px solid #afbecf; box-shadow: none;
+}
+.workspace .secondary:hover:not(:disabled) { background: #edf3fa; border-color: #6c8dac; }
+.workspace .text-button, .workspace .recording-link, .workspace .open-button { color: #1f5b97; }
+.workspace .pill-btn.active, .workspace .pill-btn[aria-pressed="true"], .workspace .tab.active {
+  color: #174d85; background: #e8f0fa; border-color: #98b5d6;
+}
+.workspace .directory-delete, .workspace .directory-delete:hover { color: #a42530; border-color: #dcadb2; }
+.workspace .error { background: #fff3f3; color: #8f2430; border-color: #e7b9bf; border-left-color: #b53240; }
+.workspace .error p { color: #8f2430; }
+.workspace .success-note { color: #166244; background: #edf8f1; border-color: #abd4bc; }
+.workspace .section-navigation { border-color: var(--ui-border); }
+.workspace .section-navigation button[aria-current="page"] { background: #e8f0fa; color: #174d85; border-color: #b7cde5; }
+.workspace .header-role-badge { color: #465d74; border-color: #d7e1ec; background: #f1f5fa; }
+.workspace .header-user-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.workspace .header-user-copy > strong { font-size: 13px; font-weight: 650; }
+.workspace .sidebar-toggle, .workspace .header-logout-btn { color: #264866; background: #fff; border-color: #b9c8d8; }
+.workspace .sidebar { background: #142d49; border-color: #263e58; }
+.workspace .brand { color: #fff; border-color: #344960; }
+.workspace .brand div > span, .workspace .brand small { color: #bed0e0; }
+.workspace .sidebar-label, .workspace .sidebar-note > small, .workspace .sidebar-note p { color: #b5c7d9; }
+.workspace .sidebar-note { border-color: #344960; }
+.workspace .sidebar-note .provider-name { color: #fff; }
+.workspace .sidebar-nav button { color: #d8e4ef; }
+.workspace .sidebar-nav button:hover { color: #fff; background: #213e5d; transform: none; }
+.workspace .sidebar-nav button.nav-active {
+  color: #fff; background: #294c70; border-color: #3f6285; box-shadow: inset 3px 0 #96bfee;
+}
+.workspace .sidebar-nav button.nav-active svg { color: #bedaff; }
+.workspace:not(.cctv-view) .sidebar-nav button > .nav-text { color: inherit; text-align: left; font-size: 14px; }
+.workspace .nav-count { color: #fff; background: #334e69; border-color: #49627c; }
+
+/* Readable, compact application frame; the live monitoring frame is excluded. */
+.workspace:not(.cctv-view) .sidebar { width: 224px; padding: 24px 14px 18px; }
+.workspace:not(.cctv-view) .brand { padding: 0 8px 21px; gap: 9px; font-size: 15px; }
+.workspace:not(.cctv-view) .brand .client-emblem { width: 35px; height: 42px; }
+.workspace:not(.cctv-view) .sidebar-label { margin: 22px 12px 9px; font-size: 11px; letter-spacing: 1px; }
+.workspace:not(.cctv-view) .sidebar-nav { display: flex; flex-direction: column; gap: 5px; }
+.workspace:not(.cctv-view) .sidebar-nav button { min-height: 46px; padding: 11px 12px; gap: 11px; border-radius: 5px; font-size: 14px; }
+.workspace:not(.cctv-view) .sidebar-nav button svg { width: 19px; height: 19px; }
+.workspace:not(.cctv-view) .main { margin-left: 224px; width: calc(100% - 224px); padding: 0 28px 28px; }
+.workspace:not(.cctv-view) .main > header { min-height: 70px; height: auto; gap: 16px; margin: 0; border-bottom: 1px solid var(--ui-border); background: #f2f5f9; backdrop-filter: none; padding: 10px 0; }
+.workspace:not(.cctv-view) .main > header > span { color: var(--ui-muted); font-size: 13px; }
+.workspace:not(.cctv-view) .main > header strong { color: var(--ui-ink); }
+.workspace:not(.cctv-view) .header-tools { gap: 14px; }
+.workspace:not(.cctv-view) .header-tools time { font-size: 12px; color: var(--ui-muted); background: transparent; border: 0; padding: 0; }
+.workspace:not(.cctv-view) .header-user { background: #fff; border: 1px solid var(--ui-border); border-radius: 6px; padding: 6px 8px 6px 12px; gap: 16px; }
+.workspace:not(.cctv-view) .header-logout-btn { min-height: 38px; font-size: 13px; }
+.workspace:not(.cctv-view) .page-heading { margin: 24px 0 22px; gap: 20px; align-items: center; }
+.workspace:not(.cctv-view) .page-heading h1 { font-size: clamp(24px, 2.2vw, 30px); font-weight: 650; line-height: 1.3; letter-spacing: -.65px; }
+.workspace:not(.cctv-view) .page-heading p { max-width: 720px; font-size: 14px; line-height: 1.6; margin-top: 6px; }
+.workspace:not(.cctv-view) .section-navigation { margin: 16px 0 0; padding: 4px 0 10px; gap: 8px; display: flex; flex-wrap: wrap; }
+.workspace:not(.cctv-view) .section-navigation button { min-height: 42px; font-size: 14px; padding: 9px 14px; border-radius: 5px; }
+.workspace:not(.cctv-view) .panel, .workspace:not(.cctv-view) .resource-card, .workspace:not(.cctv-view) .stats {
+  color: var(--ui-ink); background: #fff; border: 1px solid var(--ui-border); border-radius: 7px; box-shadow: none;
+}
+.workspace:not(.cctv-view) button { font-size: 14px; }
+.workspace:not(.cctv-view) .primary, .workspace:not(.cctv-view) .secondary, .workspace:not(.cctv-view) .text-button,
+.workspace:not(.cctv-view) .open-button, .workspace:not(.cctv-view) .pill-btn { min-height: 42px; padding: 9px 14px; border-radius: 5px; }
+.workspace:not(.cctv-view) input, .workspace:not(.cctv-view) select, .workspace:not(.cctv-view) textarea {
+  min-height: 44px; padding: 10px 12px; font-size: 14px; border-radius: 5px;
+}
+.workspace:not(.cctv-view) input[type="checkbox"], .workspace:not(.cctv-view) input[type="radio"] { min-height: 20px; height: 20px; width: 20px; padding: 0; flex: 0 0 auto; }
+.workspace:not(.cctv-view) label { color: #314b64; font-size: 14px; line-height: 1.5; }
+.workspace:not(.cctv-view) .section-title { align-items: flex-start; margin-bottom: 18px; }
+.workspace:not(.cctv-view) .section-title h2, .workspace:not(.cctv-view) .panel-heading h2 { color: var(--ui-ink); font-size: 18px; letter-spacing: -.2px; }
+.workspace:not(.cctv-view) .section-title p { font-size: 14px; margin-top: 5px; }
+.workspace:not(.cctv-view) .count { color: #46617a; background: #eef3f9; border: 1px solid #d8e2ed; border-radius: 4px; font-size: 12px; }
+.workspace:not(.cctv-view) .panel-heading { padding: 18px 20px; border-bottom: 1px solid var(--ui-border); gap: 14px; flex-wrap: wrap; }
+.workspace:not(.cctv-view) .operations-panel, .workspace:not(.cctv-view) .system-monitor { padding: 20px; }
+.workspace:not(.cctv-view) .directory-search { border: 1px solid var(--ui-border); background: #f6f8fb; padding: 8px 12px; margin-bottom: 18px; }
+.workspace:not(.cctv-view) .directory-search input { background: #fff; }
+.workspace:not(.cctv-view) .table-wrap { overflow-x: auto; }
+.workspace:not(.cctv-view) table { width: 100%; border-collapse: collapse; }
+.workspace:not(.cctv-view) thead th { background: #f5f7fa; color: #52657a; padding: 13px 16px; font-size: 12px; font-weight: 650; text-align: left; letter-spacing: .3px; border-bottom: 1px solid var(--ui-border); }
+.workspace:not(.cctv-view) tbody td { padding: 15px 16px; color: var(--ui-ink); font-size: 14px; border-bottom: 1px solid #e7edf4; vertical-align: middle; }
+.workspace:not(.cctv-view) tbody tr:hover { background: #f7faff; }
+.workspace:not(.cctv-view) tbody tr.selected-row { background: #edf4fc; }
+.workspace:not(.cctv-view) .cell-secondary { font-size: 13px; color: var(--ui-muted); margin-top: 4px; }
+.workspace:not(.cctv-view) .directory-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.workspace:not(.cctv-view) .directory-actions button { white-space: nowrap; }
+.workspace:not(.cctv-view) .connection-chip, .workspace:not(.cctv-view) .status, .workspace:not(.cctv-view) .outcome-pill {
+  padding: 4px 9px; border-radius: 4px; font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.workspace:not(.cctv-view) .connection-chip.online, .workspace:not(.cctv-view) .status.ready, .workspace:not(.cctv-view) .outcome-pill.success { color: #15613e; background: #edf8f1; border-color: #c5e1ce; }
+.workspace:not(.cctv-view) .connection-chip.offline, .workspace:not(.cctv-view) .status.failed, .workspace:not(.cctv-view) .outcome-pill.failure { color: #9b2e35; background: #fff0f1; border-color: #efcbd0; }
+.workspace:not(.cctv-view) .connection-chip.connecting, .workspace:not(.cctv-view) .connection-chip.reconnecting, .workspace:not(.cctv-view) .connection-chip.waiting,
+.workspace:not(.cctv-view) .status.processing, .workspace:not(.cctv-view) .status.queued { color: #825b12; background: #fff7e6; border-color: #e9d6ac; }
+.workspace:not(.cctv-view) .connection-chip.stopped { color: #506174; background: #edf1f6; border-color: #d5dfe9; }
+
+/* Dashboard: existing destinations, real counts and chart, with a quiet visual hierarchy. */
+.workspace:not(.cctv-view) .launcher-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 14px; margin-bottom: 20px; }
+.workspace:not(.cctv-view) .launcher-card {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start;
+  gap: 13px; min-height: 172px; padding: 19px; background: #fff; color: var(--ui-ink);
+  border: 1px solid var(--ui-border); border-radius: 7px; box-shadow: none;
+}
+.workspace:not(.cctv-view) .launcher-card:hover { transform: none; background: #f8fbff; border-color: #90b1d5; }
+.workspace:not(.cctv-view) .launcher-card::before, .workspace:not(.cctv-view) .launcher-card::after { display: none; }
+.workspace:not(.cctv-view) .launcher-icon { width: 38px; height: 38px; background: #edf3fb; color: #235d9f; border: 0; border-radius: 6px; }
+.workspace:not(.cctv-view) .launcher-copy strong { color: var(--ui-ink); font-size: 17px; font-weight: 650; line-height: 1.35; }
+.workspace:not(.cctv-view) .launcher-copy small { color: var(--ui-muted); font-size: 13px; margin-top: 5px; line-height: 1.5; }
+.workspace:not(.cctv-view) .launcher-meta { position: static; margin-top: auto; padding: 0; border: 0; color: #235d9f; background: transparent; font-size: 12px; }
+.workspace:not(.cctv-view) .overview-summary { gap: 14px; margin-bottom: 20px; }
+.workspace:not(.cctv-view) .overview-tile { border: 1px solid var(--ui-border); background: #fff; padding: 16px 18px; border-radius: 7px; }
+.workspace:not(.cctv-view) .overview-tile:hover { transform: none; border-color: #90b1d5; }
+.workspace:not(.cctv-view) .overview-tile > svg { top: 16px; right: 14px; width: 20px; height: 20px; padding: 0; border: 0; background: none; border-radius: 0; color: #607995; }
+.workspace:not(.cctv-view) .overview-tile > span { font-size: 13px; min-height: 0; color: var(--ui-muted); }
+.workspace:not(.cctv-view) .overview-tile > strong { margin: 13px 0 7px; font-size: 29px; color: var(--ui-ink); }
+.workspace:not(.cctv-view) .overview-tile small { font-size: 12px; color: var(--ui-muted); }
+.workspace:not(.cctv-view) .overview-tile.mint > strong { color: #19734b; }
+.workspace:not(.cctv-view) .overview-tile.amber > strong { color: #96661a; }
+.workspace:not(.cctv-view) .camera-status-panel { padding: 20px; }
+
+/* Saved video library and existing native playback controls. */
+.workspace:not(.cctv-view) .library-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(340px, .9fr); gap: 18px; align-items: start; }
+.workspace:not(.cctv-view) .library, .workspace:not(.cctv-view) .detail { min-width: 0; overflow: hidden; }
+.workspace:not(.cctv-view) .recordings-tools { gap: 9px; }
+.workspace:not(.cctv-view) .recordings-tools .search { width: 100%; max-width: 320px; }
+.workspace:not(.cctv-view) .recording-dates { background: #f6f8fb; border-color: var(--ui-border); padding: 15px 20px; }
+.workspace:not(.cctv-view) .library > details > summary { padding: 12px 20px; color: #2e5276; font-size: 14px; }
+.workspace:not(.cctv-view) .recording-link { display: flex; text-align: left; }
+.workspace:not(.cctv-view) .recording-link strong { font-size: 14px; color: #1e4e80; overflow-wrap: anywhere; }
+.workspace:not(.cctv-view) .recording-link small { color: var(--ui-muted); font-size: 12px; line-height: 1.5; }
+.workspace:not(.cctv-view) .detail-content { padding: 18px 20px; }
+.workspace:not(.cctv-view) .detail-title { font-size: 18px; }
+.workspace:not(.cctv-view) .detail-metadata { gap: 9px; flex-wrap: wrap; font-size: 13px; }
+.workspace:not(.cctv-view) .recording-downloads { background: #f5f8fc; border: 1px solid var(--ui-border); padding: 14px; border-radius: 5px; }
+.workspace:not(.cctv-view) .player { background: #101e2e; border: 1px solid #233a52; border-radius: 5px; overflow: hidden; }
+.workspace:not(.cctv-view) .player-toolbar { background: #f5f8fc; color: var(--ui-ink); gap: 12px; padding: 12px; flex-wrap: wrap; }
+.workspace:not(.cctv-view) .player-toolbar span { font-size: 13px; }
+.workspace:not(.cctv-view) .player-controls { flex-wrap: wrap; gap: 12px; }
+.workspace:not(.cctv-view) .player .error, .workspace:not(.cctv-view) .player > p { margin: 10px; padding: 10px; background: #fff; color: #284867; border-radius: 4px; }
+.workspace:not(.cctv-view) .segment { padding: 12px; border-radius: 5px; border-color: var(--ui-border); background: #fff; }
+.workspace:not(.cctv-view) .segment.active { background: #edf4fc; border-color: #90b1d5; }
+.workspace:not(.cctv-view) .segment-heading { font-size: 12px; color: var(--ui-muted); }
+.workspace:not(.cctv-view) .recording-now { padding: 13px 17px; border-left: 3px solid #268053; }
+.workspace:not(.cctv-view) .recording-now span, .workspace:not(.cctv-view) .recording-now small { font-size: 13px; }
+
+/* Existing management, alerts, forms, storage, accounts and system pages. */
+.workspace:not(.cctv-view) .event-row { background: #fff; border: 1px solid var(--ui-border); border-radius: 6px; padding: 18px; gap: 14px; }
+.workspace:not(.cctv-view) .event-row h3 { font-size: 16px; line-height: 1.5; }
+.workspace:not(.cctv-view) .event-row p { font-size: 13px; }
+.workspace:not(.cctv-view) .event-label { color: #805817; font-size: 12px; }
+.workspace:not(.cctv-view) .event-row.reviewed { background: #f8fafc; }
+.workspace:not(.cctv-view) .event-row.reviewed .event-label { color: #53677e; }
+.workspace:not(.cctv-view) .resource-grid { gap: 14px; }
+.workspace:not(.cctv-view) .resource-card { padding: 18px; }
+.workspace:not(.cctv-view) .resource-label { color: var(--ui-muted); font-size: 14px; }
+.workspace:not(.cctv-view) .resource-value { color: var(--ui-ink); font-size: 34px; }
+.workspace:not(.cctv-view) .resource-card p { font-size: 13px; }
+.workspace:not(.cctv-view) .resource-value small { font-size: 12px; }
+.workspace:not(.cctv-view) .trend-panel { padding: 18px; }
+.workspace:not(.cctv-view) .host-facts { padding: 18px; gap: 20px; }
+.workspace:not(.cctv-view) .host-facts span { font-size: 12px; color: var(--ui-muted); }
+.workspace:not(.cctv-view) .host-facts strong { font-size: 16px; color: var(--ui-ink); }
+.workspace:not(.cctv-view) .vms-workflow { border-color: var(--ui-border); border-radius: 6px; background: #f7f9fc; }
+.workspace:not(.cctv-view) .vms-workflow fieldset { background: #fff; border-color: #c7d4e2; border-radius: 5px; padding: 16px; }
+.workspace:not(.cctv-view) .vms-workflow legend { color: #304e6c; font-size: 14px; }
+.workspace:not(.cctv-view) .vms-workflow small, .workspace:not(.cctv-view) .vms-workflow p { font-size: 13px; }
+.workspace:not(.cctv-view) .vms-workflow input[type="checkbox"] { width: 20px; }
+.workspace:not(.cctv-view) .operator-guidance { background: #edf3fb; color: #365979; border: 1px solid #c9d9ec; border-radius: 5px; font-size: 14px; }
+.workspace:not(.cctv-view) .role-card { padding: 20px; }
+.workspace:not(.cctv-view) .role-card .eyebrow { color: var(--ui-muted); font-size: 11px; }
+.workspace:not(.cctv-view) .role-card h2 { margin: 6px 0; }
+.workspace:not(.cctv-view) .role-card li { font-size: 14px; line-height: 1.5; }
+.workspace:not(.cctv-view) .permission-list { gap: 7px; }
+.workspace:not(.cctv-view) .permission-tag { padding: 5px 8px; color: #3d5871; background: #f0f4f9; border: 1px solid #d4deea; border-radius: 4px; font-size: 12px; }
+.workspace:not(.cctv-view) .preference-row { padding: 18px 0; border-bottom: 1px solid #e3eaf2; }
+.workspace:not(.cctv-view) .preference-row strong { color: var(--ui-ink); font-size: 15px; }
+.workspace:not(.cctv-view) .preference-row small { font-size: 13px; color: var(--ui-muted); }
+.workspace:not(.cctv-view) .storage-summary { gap: 14px; }
+.workspace:not(.cctv-view) .storage-setup { margin-top: 20px; padding: 20px; border: 1px solid var(--ui-border); background: #f7f9fc; border-radius: 6px; }
+.workspace:not(.cctv-view) .storage-setup li { padding: 5px 0; font-size: 14px; color: var(--ui-muted); }
+.workspace:not(.cctv-view) pre { overflow-x: auto; padding: 14px; border: 1px solid #ccd8e5; border-radius: 5px; background: #eef2f7; color: #203d5a; font-size: 13px; }
+.workspace:not(.cctv-view) .admin-footnote, .workspace:not(.cctv-view) footer { color: var(--ui-muted); font-size: 12px; line-height: 1.6; }
+.workspace:not(.cctv-view) .page-help { background: #fff; border: 1px solid var(--ui-border); border-radius: 5px; padding: 10px 14px; color: #365979; }
+.workspace:not(.cctv-view) .page-help summary { min-height: 24px; font-size: 14px; }
+.workspace .camera-dialog, .workspace .command-palette {
+  color: var(--ui-ink); border: 1px solid #c8d4e2; border-radius: 8px;
+  background: #fff; box-shadow: 0 16px 48px #10273e26;
+}
+.workspace .camera-dialog { padding: 26px; max-height: 90dvh; }
+.workspace .camera-dialog h2 { margin: 14px 0 5px; color: var(--ui-ink); font-size: 23px; }
+.workspace .camera-dialog p { color: var(--ui-muted); font-size: 14px; }
+.workspace .camera-dialog label { color: #304b65; font-size: 14px; margin-top: 15px; }
+.workspace .camera-dialog input, .workspace .camera-dialog select { font-size: 15px; min-height: 44px; }
+.workspace .camera-dialog input[type="checkbox"] { min-height: 20px; width: 20px; height: 20px; }
+.workspace .dialog-actions { padding-top: 20px; gap: 10px; }
+.workspace .dialog-close { width: 36px; height: 36px; background: #f5f8fc; border: 1px solid #d5dfeb; color: #385774; }
+.workspace .toast-item { background: #183954; color: #fff; border: 1px solid #31536e; border-radius: 6px; font-size: 14px; box-shadow: 0 5px 20px #10273e20; }
+.workspace .location-context-menu { border-color: #acbed2; border-radius: 5px; box-shadow: 0 6px 20px #10273e20; }
+.workspace .location-context-menu button { color: #1f456b; }
+.workspace .location-context-menu button:hover, .workspace .location-context-menu button:focus-visible { background: #eaf2fc; }
+
+/* Login is exclusively MP Police branded; approved emblem, no decorative imagery. */
+.police-login.login-shell { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: 36px 20px; background: #eef2f7; border-top: 5px solid #17385d; }
+.police-login .login-identity { width: 100%; max-width: 440px; display: block; padding: 0 0 24px; background: transparent; color: #193450; border: 0; }
+.police-login .login-client { display: flex; flex-direction: column; gap: 14px; text-align: center; color: #193450; letter-spacing: 0; line-height: 1.5; }
+.police-login .login-emblem-frame { border: 0; border-radius: 0; padding: 0; background: transparent; box-shadow: none; }
+.police-login .login-client img { display: block; width: 80px; height: 94px; object-fit: contain; }
+.police-login .login-client strong { display: block; font-size: 23px; font-weight: 650; }
+.police-login .login-client span { display: block; margin-top: 4px; color: #53677e; font-size: 11px; letter-spacing: 1.2px; font-weight: 650; }
+.police-login .login-introduction { padding: 21px 0 0; margin: 0; max-width: none; text-align: center; }
+.police-login .login-introduction h1 { color: #193450; font-size: 25px; font-weight: 650; letter-spacing: -.5px; line-height: 1.3; }
+.police-login .login-introduction p { margin: 8px auto 0; color: #52657a; font-size: 14px; line-height: 1.6; }
+.police-login .login-auth-panel { width: 100%; padding: 0; display: flex; flex-direction: column; align-items: center; background: transparent; }
+.police-login .login-form-card { width: 100%; max-width: 440px; padding: 28px 30px; border: 1px solid #d2deeb; border-radius: 8px; background: #fff; box-shadow: 0 4px 16px #19345007; }
+.police-login .login-form-card h2 { margin: 0 0 6px; color: #193450; font-size: 23px; font-weight: 650; letter-spacing: -.35px; }
+.police-login .login-subtitle { color: #52657a; font-size: 14px; }
+.police-login .login-form { margin-top: 24px; }
+.police-login .login-form label { font-size: 14px; color: #294663; margin-bottom: 8px; }
+.police-login .login-form input { min-height: 48px; font-size: 15px; border: 1px solid #aabbce; border-radius: 5px; color: #182b42; background: #fff; padding: 11px 12px; }
+.police-login .login-form > input { margin-bottom: 19px; }
+.police-login .login-password input { padding-right: 70px; }
+.police-login .login-password button { min-width: 55px; min-height: 40px; color: #235d9f; font-size: 13px; border-radius: 3px; }
+.police-login .login-submit { min-height: 48px; justify-content: center; padding: 12px; margin-top: 22px; font-size: 16px; color: white; background: #235d9f; border: 1px solid #235d9f; border-radius: 5px; box-shadow: none; }
+.police-login .login-submit:hover:not(:disabled) { background: #174a83; transform: none; }
+.police-login .login-help { color: #52657a; font-size: 13px; line-height: 1.65; margin-top: 19px; }
+.police-login .login-access-notice { color: #64758a; font-size: 12px; margin: 18px 0 0; }
+.police-login *, .police-login *::before, .police-login *::after { animation: none !important; }
+.police-login .login-error-alert { font-size: 14px; line-height: 1.5; }
+
+/* Short, quiet feedback. No continuous decorative motion on operational pages. */
+.workspace:not(.cctv-view) .panel, .workspace:not(.cctv-view) .launcher-card { animation: none; }
+.workspace:not(.cctv-view) .overview-tile { animation: none; }
+.workspace:not(.cctv-view) .hero-boost-banner::after,
+.workspace:not(.cctv-view) .meter-fill::after,
+.workspace:not(.cctv-view) .sample-status i { animation: none; }
+.workspace.large-controls:not(.cctv-view) button, .workspace.large-controls:not(.cctv-view) input,
+.workspace.large-controls:not(.cctv-view) select { min-height: 48px; font-size: 16px; }
+.workspace.large-controls:not(.cctv-view) p, .workspace.large-controls:not(.cctv-view) label { font-size: 16px; }
+.workspace:not(.cctv-view).sidebar-collapsed .sidebar { width: 82px; }
+.workspace:not(.cctv-view).sidebar-collapsed .main { margin-left: 82px; width: calc(100% - 82px); }
+
+@media (max-width: 1250px) {
+  .workspace:not(.cctv-view) .launcher-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .workspace:not(.cctv-view) .library-layout { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 900px) {
+  .workspace:not(.cctv-view) .main { padding: 0 18px 24px; }
+  .workspace:not(.cctv-view) .overview-summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .workspace:not(.cctv-view) .header-tools time { display: none; }
+}
+@media (max-width: 760px) {
+  .workspace:not(.cctv-view) .sidebar, .workspace:not(.cctv-view).sidebar-collapsed .sidebar { position: relative; inset: auto; width: 100%; padding: 16px; }
+  .workspace:not(.cctv-view) .brand { width: fit-content; padding: 0; border: 0; }
+  .workspace:not(.cctv-view) .sidebar-nav { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: 14px; gap: 6px; }
+  .workspace:not(.cctv-view) .sidebar-nav button { width: 100%; padding: 9px; min-height: 44px; gap: 7px; font-size: 13px; }
+  .workspace:not(.cctv-view) .sidebar-nav button > .nav-text { font-size: 13px; white-space: normal; }
+  .workspace:not(.cctv-view) .sidebar-label, .workspace:not(.cctv-view) .sidebar-note { display: none; }
+  .workspace:not(.cctv-view).sidebar-collapsed .sidebar-nav { display: none; }
+  .workspace:not(.cctv-view) .main, .workspace:not(.cctv-view).sidebar-collapsed .main { width: 100%; margin: 0; padding: 0 14px 20px; }
+  .workspace:not(.cctv-view) .main > header { padding: 10px 0; gap: 10px; }
+  .workspace:not(.cctv-view) .header-tools { gap: 6px; }
+  .workspace:not(.cctv-view) .header-user { gap: 8px; padding: 5px 7px; }
+  .workspace:not(.cctv-view) .header-role-badge { font-size: 10px; }
+  .workspace:not(.cctv-view) .header-user-copy > strong { font-size: 12px; }
+  .workspace:not(.cctv-view) .page-heading { align-items: flex-start; flex-direction: column; gap: 12px; margin: 20px 0; }
+  .workspace:not(.cctv-view) .page-heading-actions { width: 100%; }
+  .workspace:not(.cctv-view) .recordings-tools, .workspace:not(.cctv-view) .review-toolbar { width: 100%; }
+  .workspace:not(.cctv-view) .recordings-tools .search { max-width: none; }
+  .workspace:not(.cctv-view) .operations-panel, .workspace:not(.cctv-view) .system-monitor { padding: 15px; }
+  .workspace:not(.cctv-view) .panel-heading { padding: 15px; }
+  .workspace:not(.cctv-view) .host-facts { grid-template-columns: 1fr; }
+  .workspace:not(.cctv-view) .storage-summary { flex-wrap: wrap; }
+}
+@media (max-width: 460px) {
+  .workspace:not(.cctv-view) .launcher-grid { grid-template-columns: minmax(0,1fr); }
+  .workspace:not(.cctv-view) .launcher-card { min-height: 130px; padding: 16px; gap: 10px; }
+  .workspace:not(.cctv-view) .resource-grid { grid-template-columns: minmax(0,1fr); }
+  .police-login.login-shell { padding: 24px 16px; }
+  .police-login .login-form-card { padding: 24px; }
+}

@@ -1,51 +1,146 @@
-# Intelligent-VMS RC3 portable internal candidate
+# Intelligent VMS — Ubuntu 22.04
 
-NOT APPROVED FOR COMMERCIAL DISTRIBUTION. See THIRD_PARTY_NOTICES.md and docs/COMMERCIAL_LICENSING.md. Included license texts do not replace corresponding-source obligations, legal approval, vulnerability scans or release qualification.
+Native Bash. No PowerShell, Windows or WSL required on the server.
+INTERNAL REVIEW candidate: retain included licensing, validation and sizing documents.
 
-## Prerequisites
+## Install prerequisites once (skip Docker setup if already installed)
 
-Windows x64 with Docker Desktop running **Linux containers**, Docker Compose v2+ and Windows PowerShell 5.1+. No host Python, Node, PostgreSQL, FFmpeg or MediaMTX is needed. Docker itself is not included. Linux x86-64 can use Docker Engine/Compose and PowerShell 7 with these scripts; this platform is not yet validated. ARM/native Windows containers are not supported by these images. Offline operation after Docker is installed: all runtime images are in images.tar, and start forbids pulls and builds.
+Ubuntu 22.04 amd64/x86-64 is required by the bundled images. Internet is needed only
+for prerequisites. On an offline server, provision these packages/dependencies first.
+Keep existing Docker installations and their data; do not uninstall/reset them.
 
-Development: 16 GB RAM laptop, adequate free memory below the 85% guard, approximately 15 GB free disk for archive/extraction/import plus recording storage. This is not a 60-camera hardware guarantee. Production target remains 60 cameras, with configurable CPU, RAM and concurrency limits; use docs/HARDWARE_SIZING_GUIDE.md for bitrate/storage/network planning and qualify on the actual server. AI is absent: the available GPU image has not passed inference validation.
-
-## Install on a new machine
-
-1. Extract the complete outer TAR into a new private local directory (avoid network shares). Use `tar -xf Intelligent-VMS-0.1.0-rc3-portable.tar` or an archive tool. Check its SHA-256 against the supplied adjacent .sha256 file using `Get-FileHash`.
-2. Open PowerShell in the extracted directory. Run `./install.ps1 -SelfSigned` for localhost testing, or `./install.ps1 -TlsDirectory C:/secure/vms-tls` with trusted `fullchain.pem` and `privkey.pem` supplied by the recipient. No sender certificate/key is packaged. The self-signed option needs a browser exception and is for localhost only.
-3. Enter your administrator username and a unique 12+ character password at the hidden prompt. Enter approved camera CIDRs and the certificate hostname. Fresh database, session/encryption and media secrets are generated locally. Restrict access to .env.production and TLS keys. Preserve the session secret in private backups: encrypted camera credentials depend on it.
-4. Run `./start.ps1`. PostgreSQL initializes, Alembic migrations complete, then the application starts. Open https://localhost:8443/ and sign in with your chosen account. Existing databases never receive a bootstrap password reset.
-5. Run `./status.ps1`; `./stop.ps1` stops services without deleting volumes. To load images separately, run `./import-images.ps1`. No rebuild is required. If PowerShell execution policy blocks scripts, review scripts and use a process-scoped policy allowed by your organization; do not weaken machine-wide policy.
-
-Default access is loopback-only. For LAN deployment configure VMS_BIND_ADDRESS, VMS_PUBLIC_HOST, trusted TLS, camera networks and firewall deliberately. Port 8443/TCP and WebRTC 8189/UDP are configurable/exposed as described in Compose. PostgreSQL/Redis are not published to the host. Avoid overlapping control subnet 172.30.85.0/24. Volume names default to intelligent-vms-*; never reuse them for a second installation. Configure unique volume/project names first.
-
-## Select a recording disk or NAS
-
-After importing images and configuring the installation, use `./configure-storage.ps1 -HostPath 'D:/VMSStorage' -CheckOnly` to test an existing server folder. For an already provisioned Docker NFS/SMB/local volume, use `-VolumeName 'vms-recordings-nas'` instead. Mount disks/shares persistently before starting VMS and grant the recorder UID 10001 write access. Direct cloud bucket URLs are not supported.
-
-For a fresh installation, run the same command with `-DataReady` instead of `-CheckOnly`, then start. For an existing installation, first stop VMS, back up the database/configuration and copy the complete old storage contents into the destination, preserving the `recordings` directory and permissions. Then apply with `-DataReady` and restart. The helper refuses running deployments and does not copy/delete recordings. Keep the old storage until playback verification succeeds. Disk Storage in the website provides generated commands and an active storage write/read test for super administrators.
-
-Start/stop/status/backup/restore scripts honor the saved `storage.local.json` automatically. Configure the new destination before restoring a backup. One storage root is active; combine multiple disks through RAID/LVM or the NAS pool. Do not place NAS credentials in the path field. Host mount availability and throughput must be validated on the recipient server.
-
-## Optional private data transfer (not in this package)
-
-On a portable installation run `./backup.ps1 -Destination D:/private-vms-backup`. It stops all application writers, exports PostgreSQL in binary custom format and archives the recording volume. It also copies private environment settings for the encryption key. **This backup is confidential and unencrypted**: use encrypted removable storage and restrict access. It is never added to the default distribution. Source services stay stopped until `./start.ps1` is run. Allow sufficient backup disk space and a maintenance window.
-
-On the destination run install first, but do not start. Then run `./restore.ps1 -Source D:/private-vms-backup`. Only an empty database/recording store is accepted. The original encryption key is restored while destination database credentials, network and TLS settings are retained. Existing account passwords survive. Review camera addresses and availability before starting. A partial restore failure needs investigation; never wipe existing volumes automatically. Redis cache and old TLS private keys are intentionally not transferred.
-
-## Verification and limitations
-
-Read VALIDATION.md for executed evidence and unexecuted gates. Verify `/api/version`, `/api/health`, container health, administrator login and playback after install. Source/image parity was checked for shipped backend/recorder runtime and frontend assets; image IDs are in images.json. The application images originally used legacy `0.1.0` tags; package-specific RC3 aliases refer to the exact inspected images, not rebuilt or relabeled older code.
-
-Production gates remain: real 1800-second recording rotation; physical CCTV/codec compatibility; 60-camera throughput; distributed failover; 2/8/24/72-hour soak; isolated restore drill; security scanning; commercial licensing and source-distribution clearance. Never treat an unexecuted check as passed. Keep the 85% resource safety guard enabled.
-
-## Existing local validation installation backup
-
-After importing package images, the separate backup script can also read an existing source environment:
-
-```powershell
-./backup.ps1 -Destination D:/private-vms-backup -SourceEnvironment C:/Projects/Intelligent-VMS/storage/deployment-validation/validation.env
+```bash
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl jq openssl
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu jammy stable" | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
 ```
 
-This is an explicit maintenance operation: it stops the source application writers and exports PostgreSQL plus recordings. It has NOT been executed against personal data during packaging. Resume that source with its original project start script. The destination restore is restricted to a newly configured, empty installation. Never include this private backup in the public/default archive.
+## Simple installation
 
-License reference pages: https://www.postgresql.org/about/licence/ and https://redis.io/legal/licenses/ . Actual Redis 7.4.12 license text was extracted from its official download.redis.io release archive; this does not grant commercial clearance. API license archive contains Debian copyright/common-license texts and installed Python distribution metadata; nginx and MediaMTX licenses were copied from running images. Frontend dependency lockfile and available runtime license notices are included. Complete transitive compliance and corresponding-source delivery are pending.
+Copy the Linux TAR and adjacent checksum file to your Ubuntu home directory:
+
+```bash
+cd ~
+sha256sum -c Intelligent-VMS-review-20261203-portable-r3-linux.tar.sha256
+tar -xf Intelligent-VMS-review-20261203-portable-r3-linux.tar
+cd ~/Intelligent-VMS-review-20261203-portable-r3-linux
+chmod +x ./*.sh
+sudo ./install.sh --self-signed
+sudo ./start.sh
+sudo ./status.sh
+```
+
+Enter an administrator username, 12+ character password, and actual camera CIDRs
+(example: 192.168.1.0/24). Open https://localhost:8443/ on the server.
+
+For access from another computer, use this installation command **instead**,
+replacing the example IP with your actual server IP:
+
+```bash
+sudo ./install.sh --self-signed --public-host 192.168.1.50 --bind-address 0.0.0.0
+sudo ./start.sh
+```
+
+Open https://192.168.1.50:8443/ and expect a self-signed certificate warning.
+Allow TCP 8443 and UDP 8189 from your trusted LAN with Docker-aware firewall rules;
+do not assume UFW alone restricts Docker published ports. Database/cache ports are private.
+For trusted TLS use `--tls-directory /secure/vms-tls` instead of `--self-signed`,
+with `--public-host vms.example.com`. Supply matching fullchain.pem and privkey.pem.
+
+Existing configuration/TLS is never overwritten by install. Resume an existing
+deployment with start.sh in its original directory. Do not run two copies with
+the same project/volume names. Preserve .env.production and VMS_SESSION_SECRET.
+
+## Management
+
+```bash
+sudo ./stop.sh
+sudo ./start.sh
+sudo ./status.sh
+sudo ./import-images.sh
+```
+
+Stop retains containers/data. Start forbids pulls/builds. Import verifies SHA256SUMS
+(including images.tar), refuses conflicting existing tags and checks imported IDs.
+Trust the sender's outer checksum; checksums alone do not authenticate a sender.
+The original 85% RAM guard applies to install/import/start/backup/restore.
+Private event/error logs: logs/management.log. No passwords are logged.
+
+## Configuration
+
+configure.sh accepts --tls-directory, --bundled-db, --public-host and --bind-address.
+Without --bundled-db it prompts for existing external PostgreSQL settings. Use a
+host reachable from Docker, not container localhost. The bundled DB overlay loads
+only when POSTGRES_HOST is postgres. External DB backup needs a coordinated DBA procedure.
+
+All original Compose options remain available through .env.production: HTTPS port,
+camera CIDRs, retention, segment duration, CPU/RAM limits, concurrency, network subnet
+and named volumes. Edit deliberately with `sudo nano .env.production`.
+Default project: intelligent-vms; volumes: intelligent-vms-postgres,
+intelligent-vms-recordings, intelligent-vms-redis. Separate deployments need unique
+names and control subnets. The r3 review package defaults to 16 active recorders;
+adjust VMS_MAX_RECORDERS to a tested capacity for your server.
+AI is not bundled. Refer to hardware sizing; no 60-camera throughput guarantee.
+Startup runs original migrations and services, including configured retention.
+Management scripts do not delete existing data; normal application retention still
+applies while running. Never reset volumes to fix an installation failure.
+
+## Optional recording disk/NAS
+
+Mount the disk/NAS persistently first. Give UID/GID 10001 write access to the selected
+directory without recursively changing unrelated data.
+
+```bash
+sudo ./configure-storage.sh --host-path /mnt/vms-storage --check-only
+sudo ./stop.sh
+# Back up and copy existing storage, preserving recordings directory and ownership.
+sudo ./configure-storage.sh --host-path /mnt/vms-storage --data-ready
+sudo ./start.sh
+```
+
+Use --volume-name NAME for an existing Docker volume, or --env-file PATH for an
+alternate environment file. Check-only writes/reads/deletes only a temporary probe
+as UID 10001. Applying requires stopped services and backs up old configuration.
+All management scripts honor storage.local.json. No recordings are copied/deleted.
+Keep old storage until playback works. Cloud bucket URLs are not supported.
+
+## Optional private backup/restore
+
+```bash
+sudo ./backup.sh --destination /secure/new-vms-backup
+sudo ./start.sh
+```
+
+Backup stops writers and leaves services stopped. It streams a PostgreSQL 18 dump,
+archives recordings, and saves private configuration/checksums. Protect/encrypt this
+confidential backup. TLS keys and cache are not transferred. An alternate source
+can be selected with --source-environment /path/to/source.env; restart it with its
+original launcher. Bundled postgres and validation-db service names are supported.
+
+On a freshly configured destination **before first start**, select storage then:
+
+```bash
+sudo ./restore.sh --source /secure/new-vms-backup
+sudo ./start.sh
+```
+
+Type RESTORE to confirm. Only empty destination DB/storage with no deployment
+containers is accepted. All three backup checksums and tar paths/types are checked.
+The source session secret and original accounts are restored; destination DB/TLS/
+network settings stay. Original PowerShell backup manifests are accepted. A partial
+failure needs investigation; no automatic data deletion occurs. Review restored
+camera addresses before starting. Restore is not an upgrade operation.
+
+## Verification
+
+See LINUX-VALIDATION.md for executed checks. Syntax/mocked tests do not prove a
+successful installation. On the server verify container health, /api/version,
+/api/health, login, recording and playback. Physical cameras, NAS, Ubuntu host
+networking and full backup/restore require target-server validation. Existing
+VALIDATION documents describe shipped images, not a completed Ubuntu installation.

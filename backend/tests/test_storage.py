@@ -54,9 +54,17 @@ def test_storage_failure_is_sanitized(settings, monkeypatch, operation):
 
 
 def test_storage_capacity_respects_recording_reserve(settings, monkeypatch):
-    settings.update(min_free_bytes=100, storage_label='NAS archive', storage_kind='volume')
+    settings.update(min_free_bytes=100, storage_label='NAS archive', storage_kind='volume',
+                    database_url='postgresql+psycopg://vms:secret-pw@10.0.0.5:5432/intelligent_vms')
     monkeypatch.setattr(storage.shutil, 'disk_usage', lambda _: SimpleNamespace(total=1000, used=900, free=100))
     result = storage.recording_storage_status(settings)
     assert result['space_available'] is False
     assert result['label'] == 'NAS archive'
     assert result['kind'] == 'volume'
+    assert result['used_percent'] == 90.0
+    assert result['low_space_warning'] is True
+    assert result['database'] == {
+        'backend': 'postgresql', 'host': '10.0.0.5', 'port': 5432,
+        'name': 'intelligent_vms', 'bundled': False, 'status': 'unknown',
+    }
+    assert 'secret-pw' not in str(result)

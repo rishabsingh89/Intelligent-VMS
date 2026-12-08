@@ -1,6 +1,7 @@
 import time
 from types import SimpleNamespace
 from unittest.mock import Mock
+from pathlib import Path
 
 import pytest
 
@@ -19,13 +20,57 @@ def test_production_thresholds_are_configurable():
     assert pressure_level({"network": 95}, (88, 92, 95)) == "block"
 
 
-def test_camera_admission_is_bounded_but_existing_camera_can_recover(product):
-    from backend.app.services.rtsp import admit_rtsp_camera
-    headers = {"X-VMS-Request":"1"}
-    ids = [product.post("/api/cameras/rtsp",json={"name":str(i),"url":"rtsp://192.168.50.10/live"},headers=headers).json()["id"] for i in range(2)]
-    assert admit_rtsp_camera(product.app.state.engine,ids[0],1)
-    assert not admit_rtsp_camera(product.app.state.engine,ids[1],1)
-    assert admit_rtsp_camera(product.app.state.engine,ids[0],1)
+@pytest.mark.parametrize("inactive_file,expected_ram,admit", [(700, 40, True), (0, 90, False), (None, 90, False)])
+def test_cgroup_reclaimable_recording_cache_is_not_memory_pressure(tmp_path, monkeypatch, inactive_file, expected_ram, admit):
+    from backend.app.services import resource_guard
+
+    original_read = Path.read_text
+    values = {"/sys/fs/cgroup/memory.max": "1000", "/sys/fs/cgroup/memory.current": "900",
+              "/sys/fs/cgroup/cpu.max": "max 100000"}
+    if inactive_file is not None:
+        values["/sys/fs/cgroup/memory.stat"] = f"anon 200\ninactive_file {inactive_file}\nactive_file 0\n"
+
+    def read(path, *args, **kwargs):
+        name = path.as_posix()
+        if name.startswith("/sys/fs/cgroup/"):
+            if name not in values:
+                raise FileNotFoundError(name)
+            return values[name]
+        return original_read(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read)
+    monkeypatch.setattr(resource_guard.psutil, "cpu_percent", lambda **_: 10)
+    monkeypatch.setattr(resource_guard.psutil, "virtual_memory", lambda: SimpleNamespace(percent=40))
+    monkeypatch.setattr(resource_guard.psutil, "disk_usage", lambda _: SimpleNamespace(percent=25))
+    monkeypatch.setattr(resource_guard.subprocess, "run", Mock(side_effect=FileNotFoundError))
+    snapshot = ResourceGuard(dict(storage=tmp_path)).snapshot()
+    assert snapshot["metrics"]["ram"] == expected_ram
+    assert snapshot["container_limits"]["memory_limit_bytes"] == 1000
+    assert snapshot["container_limits"]["memory_working_set_bytes"] == (900 - (inactive_file or 0))
+    assert snapshot["host_metrics"]["ram"] == 40
+    assert snapshot["admit_new"] is admit
+
+
+def test_camera_admission_is_bounded_but_existing_camera_can_recover(product, monkeypatch):
+    from backend.app.services.rtsp import reconcile_sources, update_rtsp_camera
+
+    state = product.app.state
+    state.settings["max_admitted_cameras"] = 1
+    monkeypatch.setattr(state.resource_guard, "snapshot", lambda: {"admit_new": True})
+    started = []
+    monkeypatch.setattr(state.stream_hub, "start", started.append)
+    headers = {"X-VMS-Request": "1"}
+    cameras = [product.post("/api/cameras/rtsp", json={"name": str(i), "url": "rtsp://192.168.50.10/live"},
+                            headers=headers).json() for i in range(2)]
+    first, second = cameras
+    assert [first["status"], second["status"]] == ["running", "pending"]
+    queued = next(camera for camera in product.get("/api/cameras").json() if camera["id"] == second["id"])
+    assert "camera limit reached (1/1)" in queued["admission_reason"]
+    reconcile_sources(state.engine, state.settings, state.stream_hub)
+    assert started == [first["id"], first["id"]]
+    update_rtsp_camera(state.engine, first["id"])
+    reconcile_sources(state.engine, state.settings, state.stream_hub)
+    assert started[-1] == second["id"]
 
 
 def test_missing_host_telemetry_blocks_new_work(tmp_path):
@@ -44,17 +89,19 @@ def test_required_unconfigured_network_is_not_assumed_safe(tmp_path):
 
 @pytest.mark.parametrize("limit", [0, 16])
 def test_api_pressure_denies_new_start_but_keeps_existing_recording(product, limit):
-    from backend.app.services.rtsp import update_rtsp_camera, get_rtsp_camera
+    from backend.app.services.rtsp import get_rtsp_camera, reconcile_sources
     headers = {"X-VMS-Request": "1"}
     product.app.state.settings["max_admitted_cameras"] = limit
-    camera = product.post("/api/cameras/rtsp", json={"name":"Gate", "url":"rtsp://192.168.50.10/live"}, headers=headers).json()
-    product.app.state.resource_guard = SimpleNamespace(snapshot=lambda: {"admit_new":False,"optional_processing":False,"level":"block"})
-    product.app.state.stream_hub = SimpleNamespace(start=lambda _:None,stop=lambda _:None,status=lambda _:"online",close=lambda:None)
-    assert product.post(f"/api/cameras/{camera['id']}/start", headers=headers).status_code == 503
-    assert get_rtsp_camera(product.app.state.engine,camera["id"])["status"] == "stopped"
-    update_rtsp_camera(product.app.state.engine,camera["id"],"running")
-    assert product.post(f"/api/cameras/{camera['id']}/start", headers=headers).status_code == 200
-    assert get_rtsp_camera(product.app.state.engine,camera["id"])["status"] == "running"
+    state = product.app.state
+    started = []
+    state.stream_hub = SimpleNamespace(start=started.append, status=lambda _: "online", close=lambda: None)
+    state.resource_guard = SimpleNamespace(snapshot=lambda: {"admit_new": True})
+    existing = product.post("/api/cameras/rtsp", json={"name": "Gate", "url": "rtsp://192.168.50.10/live"}, headers=headers).json()
+    state.resource_guard = SimpleNamespace(snapshot=lambda: {"admit_new": False, "optional_processing": False, "level": "block"})
+    waiting = product.post("/api/cameras/rtsp", json={"name": "Yard", "url": "rtsp://192.168.50.11/live"}, headers=headers).json()
+    reconcile_sources(state.engine, state.settings, state.stream_hub, admit_new=False)
+    assert started == [existing["id"], existing["id"]]
+    assert get_rtsp_camera(state.engine, waiting["id"])["status"] == "pending"
     assert product.get("/api/resource-status").json()["level"] == "block"
 
 
@@ -70,10 +117,29 @@ def test_zero_count_cap_admits_more_than_sixty_cameras(product):
     assert not admit_rtsp_camera(engine, "missing", 0)
     with pytest.raises(ValueError):
         admit_rtsp_camera(engine, ids[-1], -1)
-    product.app.state.settings["max_admitted_cameras"] = 0
-    product.app.state.resource_guard = SimpleNamespace(snapshot=lambda: {"admit_new": True})
-    product.app.state.stream_hub = SimpleNamespace(start=lambda _: None, status=lambda _: "online", close=lambda: None)
-    assert product.post(f"/api/cameras/{ids[-1]}/start", headers={"X-VMS-Request": "1"}).status_code == 200
+    assert admit_rtsp_camera(engine, ids[-1], 0)
+
+
+def test_low_host_usage_does_not_hide_legacy_camera_cap(product, monkeypatch):
+    import backend.app.main as main
+    from backend.app.services.rtsp import admit_rtsp_camera, create_rtsp_camera
+
+    state = product.app.state
+    state.settings.update(max_admitted_cameras=16, max_recorders=16)
+    monkeypatch.setattr(state.resource_guard, "snapshot", lambda: {"admit_new": True, "level": "normal"})
+    monkeypatch.setattr(state.stream_hub, "status", lambda _: "online")
+    monkeypatch.setattr(main, "read_system_metrics", lambda _: {"cpu": {"percent": 1.2}, "memory": {"percent": 5.6}})
+    ids = [create_rtsp_camera(state.engine, state.settings["session_secret"], str(i), "City", "rtsp://192.168.50.10/live") for i in range(17)]
+    for camera_id in ids[:16]:
+        assert admit_rtsp_camera(state.engine, camera_id, 16)
+    assert not admit_rtsp_camera(state.engine, ids[16], 16)
+    metrics = product.get("/api/system/metrics").json()
+    assert metrics["resource_policy"]["level"] == "normal"
+    assert metrics["camera_capacity"] == {"running": 16, "pending": 1, "admission_limit": 16, "recorder_limit": 16}
+    queued = next(camera for camera in product.get("/api/cameras").json() if camera["id"] == ids[16])
+    assert "camera limit reached (16/16)" in queued["admission_reason"]
+    # The updater's 16 -> 0 migration removes only the arbitrary count barrier.
+    assert admit_rtsp_camera(state.engine, ids[16], 0)
 
 
 @pytest.mark.parametrize("limit,pressure,low_storage,expected", [

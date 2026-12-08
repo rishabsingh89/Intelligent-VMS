@@ -15,16 +15,24 @@ upstream vms_webrtc {
 server {
     listen 80;
     server_name _;
+    server_tokens off;
     return 301 https://$host$request_uri;
 }
 
 server {
     listen 443 ssl;
     http2 on;
+    # Keep the browser's external TLS port when Docker maps 443 to another port.
+    absolute_redirect off;
     server_name _;
+    server_tokens off;
     ssl_certificate /etc/nginx/tls/fullchain.pem;
     ssl_certificate_key /etc/nginx/tls/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_tickets off;
+    ssl_session_timeout 1d;
+    ssl_session_cache shared:VMS_TLS:10m;
 
     root /usr/share/nginx/html;
     index index.html;

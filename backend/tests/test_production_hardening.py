@@ -7,7 +7,9 @@ from types import SimpleNamespace
 import anyio
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
+from backend.app.main import create_app
 from backend.app.services import downloads
 from backend.tests.test_recordings import client, settings, sign_in
 
@@ -26,6 +28,26 @@ def test_user_patch_rejects_explicit_null(client, field):
     assert response.status_code == 422
     saved = next(item for item in client.get("/api/users").json() if item["id"] == user["id"])
     assert saved[field] == user[field]
+
+
+def test_production_logout_clears_the_secure_session_cookie(settings):
+    settings.update(internal_test_tools=False, secure_cookie=True)
+    with TestClient(create_app(settings), base_url="https://testserver") as connection:
+        connection.app.state.resource_guard = SimpleNamespace(snapshot=lambda: {
+            "admit_new": True, "optional_processing": True, "level": "normal",
+            "thresholds": [75, 80, 85], "unknown": [], "host_telemetry_stale": False})
+        login = connection.post("/api/auth/login", json={
+            "username": "admin", "password": "test-operator-password",
+        }, headers={"X-VMS-Request": "1"})
+        assert login.status_code == 200
+        issued = login.headers["set-cookie"].lower()
+        assert "httponly" in issued and "secure" in issued and "samesite=strict" in issued
+        logout = connection.post("/api/auth/logout", headers={"X-VMS-Request": "1"})
+        assert logout.status_code == 200
+        cleared = logout.headers["set-cookie"].lower()
+        assert "max-age=0" in cleared
+        assert "httponly" in cleared and "secure" in cleared and "samesite=strict" in cleared
+        assert connection.get("/api/auth/session").status_code == 401
 
 
 def test_user_names_cannot_be_whitespace(client):

@@ -15,3 +15,6 @@ import "./branding.css";
 import "./command-centre.css";
 
 import "./eyroviz-theme.css";
+import "./cctv-wall.css";
+import "./motion.css";
+import "./operations-ui.css";

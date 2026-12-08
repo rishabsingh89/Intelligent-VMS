@@ -3,8 +3,14 @@ import type { CSSProperties } from "react";
 import { api } from "../api";
 
 type Metrics = {
-  resource_policy?: { level: string; thresholds: number[]; unknown: string[]; host_telemetry_stale: boolean };
+  recorder_workers?: Array<{ id: string; active_recorders: number; status: string; last_heartbeat_at: number }>;
+  resource_policy?: {
+    level: string; thresholds: number[]; unknown: string[]; host_telemetry_stale: boolean;
+    metrics?: Record<string, number | null>; missing_required?: string[];
+    container_limits?: { cpu_cores: number | null; memory_limit_bytes: number | null; memory_working_set_bytes: number | null };
+  };
   sampled_at: number;
+  camera_capacity?: { running: number; pending: number; admission_limit: number; recorder_limit: number } | null;
   cpu: { percent: number; logical_cores: number | null; physical_cores: number | null };
   memory: { percent: number; used_bytes: number; available_bytes: number; total_bytes: number };
   disk: { percent: number; used_bytes: number; free_bytes: number; total_bytes: number };
@@ -175,9 +181,30 @@ export default function SystemMonitor({ compact = false, storageOnly = false }: 
           {metrics.resource_policy.level === "reduce" && " Optional AI processing is paused."}
           {metrics.resource_policy.level === "block" && " New workloads are temporarily paused."}
           {metrics.resource_policy.host_telemetry_stale && " Host resource monitoring is unavailable."}
+          {!!metrics.resource_policy.missing_required?.length && ` Required readings missing: ${metrics.resource_policy.missing_required.join(", ")}.`}
+          <p>Admission checks include container limits, so these may be higher than the host readings below.
+            {metrics.resource_policy.metrics && Object.entries(metrics.resource_policy.metrics)
+              .filter((entry): entry is [string, number] => entry[1] !== null && Number.isFinite(entry[1]))
+              .map(([name, value]) => ` ${name.toUpperCase()}: ${value.toFixed(1)}%.`)}
+            {` Block threshold: ${metrics.resource_policy.thresholds[2]}%.`}
+          </p>
         </div>
       )}
       {!!metrics?.resource_policy?.unknown.length && <p>Unavailable resource readings: {metrics.resource_policy.unknown.join(", ")}.</p>}
+      {metrics?.recorder_workers && <p role="status">Recording workers: {metrics.recorder_workers.filter(worker => worker.status === "running" && Date.now() / 1000 - worker.last_heartbeat_at < 45).reduce((total, worker) => total + worker.active_recorders, 0)} active recorder processes. {metrics.recorder_workers.some(worker => worker.status === "running" && Date.now() / 1000 - worker.last_heartbeat_at < 45) ? "Worker heartbeat received." : "No recent recorder heartbeat - check recorder service."}</p>}
+      {metrics?.camera_capacity && <p role="status">
+        Camera admission: {metrics.camera_capacity.running} active, {metrics.camera_capacity.pending} queued.
+        {metrics.camera_capacity.admission_limit === 0 ? " No camera-count cap." : ` Configured camera cap: ${metrics.camera_capacity.admission_limit}.`}
+        {metrics.camera_capacity.recorder_limit === 0 ? " No recorder-count cap." : ` Recorder cap: ${metrics.camera_capacity.recorder_limit}.`}
+        {metrics.camera_capacity.admission_limit > 0 && metrics.camera_capacity.running >= metrics.camera_capacity.admission_limit && " The count cap can block cameras even when host CPU and RAM are free."}
+      </p>}
+      {metrics?.resource_policy?.container_limits && <p>
+        API container ceiling: {metrics.resource_policy.container_limits.cpu_cores ?? "host-shared"} CPU cores;
+        {metrics.resource_policy.container_limits.memory_limit_bytes
+          ? ` ${gigabytes(metrics.resource_policy.container_limits.memory_working_set_bytes ?? 0)} working memory / ${gigabytes(metrics.resource_policy.container_limits.memory_limit_bytes)} limit.`
+          : " host-shared memory."}
+        {" Host readings below are not the container quota. Recorder limits are reported by the server updater."}
+      </p>}
 
       {!metrics && !error && (
         <div className="metrics-loading">

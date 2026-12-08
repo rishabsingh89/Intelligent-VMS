@@ -1,10 +1,20 @@
 .storage-settings { margin-bottom: 20px; }
-.storage-summary { display: flex; flex-wrap: wrap; gap: 24px; margin: 18px 0; }
+.storage-title-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.storage-summary { display: flex; flex-wrap: wrap; gap: 24px; margin: 18px 0 12px; }
 .storage-summary span { display: grid; gap: 6px; }
 .storage-summary strong { font-size: 1.35rem; }
-.storage-setup { border-top: 1px solid var(--border, #d9e0e8); margin-top: 20px; padding-top: 16px; }
-.storage-setup > label { display: block; margin: 14px 0 6px; }
-.storage-setup > input, .storage-setup > select { width: 100%; max-width: 680px; padding: 10px; }
-.storage-setup pre { overflow-x: auto; padding: 14px; background: #172638; color: #f3f6fb; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.storage-setup li { margin: 10px 0; }
+.storage-bar-track { height: 10px; max-width: 520px; border-radius: 999px; background: rgba(15, 23, 42, 0.1); overflow: hidden; margin-bottom: 14px; }
+.storage-bar-fill { height: 100%; border-radius: 999px; background: #1d7a5f; transition: width 0.25s ease; }
+.storage-bar-fill.warning { background: #c27803; }
+.storage-bar-fill.critical { background: #b42318; }
+.storage-warning-banner { padding: 10px 14px; border-radius: 8px; background: #fef3c7; color: #78350f; border: 1px solid #f59e0b; margin: 10px 0; font-weight: 500; }
+.storage-db-status { margin: 8px 0 14px; color: var(--muted, #475569); }
+.storage-setup, .storage-db-setup { border-top: 1px solid var(--border, #d9e0e8); margin-top: 20px; padding-top: 16px; }
+.storage-setup > label, .storage-db-setup > label { display: block; margin: 14px 0 6px; }
+.storage-setup > input, .storage-setup > select, .storage-db-setup > input, .storage-db-setup > select { width: 100%; max-width: 680px; padding: 10px; }
+.storage-cmd-row { display: flex; align-items: stretch; gap: 8px; max-width: 820px; margin: 6px 0 12px; }
+.storage-cmd-row pre { flex: 1; margin: 0; overflow-x: auto; padding: 14px; background: #172638; color: #f3f6fb; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.storage-copy-btn { align-self: center; white-space: nowrap; }
+.storage-setup li, .storage-db-setup li { margin: 10px 0; }
+.storage-hint { font-size: 0.92rem; color: var(--muted, #475569); }
 .storage-settings code { overflow-wrap: anywhere; }

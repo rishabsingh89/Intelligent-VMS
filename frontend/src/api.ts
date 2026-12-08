@@ -1,4 +1,5 @@
 export type Recording = {
+  partial_recording?: boolean;
   id: string;
   filename: string;
   status: "uploading" | "queued" | "processing" | "ready" | "failed";
@@ -9,6 +10,7 @@ export type Recording = {
   progress: number;
   error: string | null;
   camera_id?: string | null;
+  camera_name?: string | null;
   protected?: boolean;
 };
 
@@ -31,10 +33,11 @@ export type Camera = {
   location: string;
   source_type: "virtual" | "rtsp";
   has_substream?: boolean;
-  status: "running" | "stopped";
+  status: "running" | "pending" | "stopped" | "deleting";
   ai_enabled: boolean;
   recording_status?: string;
-  connection_status?: "connecting" | "online" | "reconnecting" | "offline" | "stopped";
+  admission_reason?: string;
+  connection_status?: "connecting" | "online" | "reconnecting" | "offline" | "waiting" | "stopped";
   filename: string;
   duration_seconds: number | null;
   segments: Segment[];

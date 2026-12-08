@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Camera, Recording } from "../api";
 import Icon from "./Icon";
+import { useDialogFocus } from "./ToolDialog";
 
 export type CommandItem = {
   id: string;
@@ -47,7 +48,7 @@ export function buildCommandItems({
     });
   }
 
-  for (const camera of cameras.slice(0, 8)) {
+  for (const camera of cameras) {
     list.push({
       id: `cam-${camera.id}`,
       group: "Cameras",
@@ -62,8 +63,8 @@ export function buildCommandItems({
     list.push({
       id: `rec-${recording.id}`,
       group: "Recordings",
-      label: recording.filename,
-      hint: `Recording · ${recording.status}`,
+      label: recording.camera_name ?? recording.filename,
+      hint: `${new Date(recording.created_at * 1000).toLocaleString()} · ${recording.status}`,
       icon: "recordings",
       onSelect: () => onSelectRecording(recording),
     });
@@ -85,16 +86,18 @@ export default function CommandPalette({ open, onClose, items }: CommandPaletteP
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(open, dialogRef, onClose);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return items;
+    if (!q) return items.slice(0, 100);
     return items.filter(
       (item) =>
         item.label.toLowerCase().includes(q) ||
         item.hint.toLowerCase().includes(q) ||
         item.group.toLowerCase().includes(q),
-    );
+    ).slice(0, 100);
   }, [items, query]);
 
   useEffect(() => {
@@ -134,6 +137,8 @@ export default function CommandPalette({ open, onClose, items }: CommandPaletteP
   return (
     <div className="dialog-backdrop" role="presentation" onClick={onClose}>
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="command-palette"
         role="dialog"
         aria-modal="true"
@@ -161,14 +166,15 @@ export default function CommandPalette({ open, onClose, items }: CommandPaletteP
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Jump to page, camera, recording, or action…"
+            placeholder="Find a camera, page or recent video"
             aria-label="Search commands"
           />
-          <kbd className="command-kbd">ESC</kbd>
+          <button type="button" className="command-kbd" aria-label="Close quick find" title="Close (Escape)" onClick={onClose}>Close</button>
         </div>
 
+        <p className="command-scope">Pages, loaded cameras and recent loaded recordings. Use Saved Videos to search the full recording history.</p>
         <div className="command-list">
-          {filtered.map((item, index) => (
+          {filtered.slice(0, 100).map((item, index) => (
             <button
               key={item.id}
               type="button"

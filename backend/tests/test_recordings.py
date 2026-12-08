@@ -149,19 +149,16 @@ def test_rtsp_camera_lifecycle_hides_credentials(client):
     camera = response.json()
     assert camera["source_type"] == "rtsp"
     assert camera["has_substream"] is True
-    assert camera["status"] == "stopped"
+    assert camera["status"] == "running"
     assert "secret" not in response.text
     camera_id = camera["id"]
     with client.app.state.engine.connect() as connection:
         row = connection.execute(select(rtsp_cameras).where(rtsp_cameras.c.id == camera_id)).mappings().one()
         assert "secret" not in row["source_encrypted"]
         assert "192.168.1.9" not in row["source_encrypted"]
-    assert client.get(f"/api/cameras/{camera_id}/stream").status_code == 409
-    assert client.post(f"/api/cameras/{camera_id}/start", headers=headers).json()["status"] == "running"
     assert client.get("/api/stream-access", headers={"X-Original-URI": f"/live/{camera_id}-preview/index.m3u8"}).status_code == 204
     assert client.get("/api/stream-access", headers={"X-Original-URI": "/live/not-a-camera/index.m3u8"}).status_code == 403
     assert "secret" not in client.get("/api/cameras").text
-    assert client.post(f"/api/cameras/{camera_id}/stop", headers=headers).json()["status"] == "stopped"
     assert client.delete(f"/api/cameras/{camera_id}", headers=headers).status_code == 200
     assert client.get(f"/api/cameras/{camera_id}/stream").status_code == 404
 
@@ -206,7 +203,6 @@ def test_rtsp_stream_shares_one_decoder_between_viewers(client, monkeypatch):
     sign_in(client)
     headers = {"X-VMS-Request": "1"}
     camera = client.post("/api/cameras/rtsp", headers=headers, json={"name": "Test", "url": "rtsp://127.0.0.1/live"}).json()
-    client.post(f"/api/cameras/{camera['id']}/start", headers=headers)
     hub = client.app.state.stream_hub
     first = hub.frames(camera["id"], lambda: True)
     second = hub.frames(camera["id"], lambda: True)
@@ -218,7 +214,6 @@ def test_rtsp_stream_shares_one_decoder_between_viewers(client, monkeypatch):
     assert len(opened) == 1
     listed = client.get("/api/cameras").json()
     assert next(item for item in listed if item["id"] == camera["id"])["connection_status"] == "online"
-    client.post(f"/api/cameras/{camera['id']}/stop", headers=headers)
     first.close()
     second.close()
 
@@ -234,7 +229,6 @@ def test_rtsp_connection_failure_is_reported_without_exposing_url(client, monkey
         "name": "Offline camera", "url": "rtsp://operator:private@127.0.0.1/live",
     }).json()
     camera_id = camera["id"]
-    client.post(f"/api/cameras/{camera_id}/start", headers=headers)
     deadline = time.monotonic() + 2
     while time.monotonic() < deadline:
         listed = client.get("/api/cameras").json()
@@ -245,7 +239,6 @@ def test_rtsp_connection_failure_is_reported_without_exposing_url(client, monkey
     assert state == "offline"
     assert "private" not in client.get("/api/cameras").text
     assert client.get("/api/health").status_code == 200
-    client.post(f"/api/cameras/{camera_id}/stop", headers=headers)
 
 
 def test_backend_exposes_swagger_and_does_not_serve_frontend(client):

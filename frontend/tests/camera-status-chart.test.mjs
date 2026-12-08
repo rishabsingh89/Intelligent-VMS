@@ -11,8 +11,8 @@ const server = await createServer({
 });
 try {
   const { default: Chart } = await server.ssrLoadModule('/src/components/CameraStatusChart.tsx');
-  const render = (cameras, props = {}) => renderToStaticMarkup(createElement(Chart, {
-    cameras, loaded: true, stale: false, onOpen() {}, ...props,
+  const render = (samples, props = {}) => renderToStaticMarkup(createElement(Chart, {
+    samples, loaded: true, stale: false, onOpen() {}, ...props,
   }));
   const empty = render([]);
   assert.match(empty, /role="img"/);
@@ -21,7 +21,15 @@ try {
   assert.match(empty, /Live Cameras Over Time/);
   assert.match(render([], { stale: true }), /Updates paused/);
   assert.match(render([], { loaded: false }), /Waiting for camera data/);
-  console.log('PASS: line graph only, no donut or bars, loading and stale states');
+  const trend = render([0, 2, 1].map((live, i) => ({ live, total: 2, time: 1000 + i * 2500 })));
+  assert.match(trend, /class="camera-trend-line"/);
+  assert.match(trend, /M[\d.]+,190 L[\d.]+,40 L608,115/);
+  assert.match(trend, /1 min/);
+  assert.match(trend, /3 readings/);
+  assert.match(trend, /camera-trend-pulse/);
+  assert.doesNotMatch(render([{ live: 0, total: 0, time: 1000 }]), /NaN|Infinity/);
+  assert.doesNotMatch(render([{ live: 0, total: 4, time: 1000 }], { stale: true }), /class="camera-trend-pulse"/);
+  console.log('PASS: real-count time series, live marker, loading, zero and stale states');
 } finally {
   await server.close();
 }

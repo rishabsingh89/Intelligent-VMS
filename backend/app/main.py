@@ -1,12 +1,13 @@
 import asyncio
 import json
 import ipaddress
+import logging
 import os
 import re
 import shutil
 import time
 from contextlib import asynccontextmanager
-from urllib.parse import unquote
+from urllib.parse import quote, unquote, urlsplit
 from uuid import uuid4
 from threading import BoundedSemaphore, Lock
 
@@ -17,18 +18,24 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
+from jwt import InvalidTokenError
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.app.core.config import load_settings
+from backend.app.api.recording_policy import register_recording_policy
+from backend.app.api.operator_workflows import register_operator_workflows
+from backend.app.api.investigation_tools import register_investigation_tools
+from backend.app.services.recording_policy import policies_for_cameras, policy_is_active
 from backend.app.services.system_metrics import read_system_metrics
 from backend.app.services.storage import recording_storage_status
 from backend.app.services.downloads import recording_download
 from backend.app.services.resource_guard import ResourceGuard
-from backend.app.services.rtsp import admit_rtsp_camera
+from backend.app.services.rtsp import admit_rtsp_camera, camera_admission_limit, reconcile_sources
+from backend.app.services.camera_sources import approvable_source, source_digest, stored_source_allowed
 from backend.app.services.login_limiter import LoginLimiter
+from backend.app.services.authentication import authentication_start_time, issue_token, read_token, SESSION_SECONDS
 from backend.app.services.camera_ai import (InvalidFrame, detect_jpeg, enabled_camera_ids,
                                             is_enabled, remove_camera_setting, set_enabled)
 from backend.app.services.rtsp import (MediaMTXHub, StreamHub, create_rtsp_camera, get_rtsp_camera,
@@ -36,7 +43,7 @@ from backend.app.services.rtsp import (MediaMTXHub, StreamHub, create_rtsp_camer
                                        valid_rtsp_url, allowed_camera_url, cipher)
 from backend.app.database.session import create_database
 from backend.app.core.security import hash_password, password_needs_rehash, verify_password
-from backend.app.models.recordings import alerts, cameras, recorder_workers, segments, videos
+from backend.app.models.recordings import alerts, cameras, camera_source_approvals, recorder_workers, rtsp_cameras, segments, videos
 from backend.app.models.users import audit_logs, user_sessions, users as users_table
 from backend.app.services.recordings import (
     create_camera,
@@ -63,6 +70,7 @@ from backend.app.services.users import (
 
 COOKIE = "vms_session"
 ALLOWED_EXTENSIONS = {"mp4", "mov", "mkv", "avi", "webm", "m4v"}
+logger = logging.getLogger(__name__)
 
 
 def client_address(request):
@@ -89,6 +97,12 @@ class RTSPCameraRequest(BaseModel):
     location: str = Field(default="", max_length=200)
     url: str = Field(repr=False)
     preview_url: str = Field(default="", repr=False)
+
+
+class CameraAddressRequest(BaseModel):
+    address: str = Field(min_length=1, max_length=64)
+    username: str = Field(default="", max_length=256, repr=False)
+    password: str = Field(default="", max_length=512, repr=False)
 
 
 class CameraAIRequest(BaseModel):
@@ -168,7 +182,11 @@ def create_app(settings=None):
             app.state.settings["operator_password_hash"],
             app.state.settings.get("password", ""),
         )
-        app.state.signer = URLSafeTimedSerializer(app.state.settings["session_secret"], salt="vms-operator")
+        app.state.auth_started_at = authentication_start_time()
+        with app.state.engine.begin() as connection:
+            # Safe across workers: late workers only remove pre-server sessions.
+            connection.execute(delete(user_sessions).where(
+                user_sessions.c.created_at < app.state.auth_started_at))
         app.state.login_limiter = LoginLimiter(app.state.settings.get("redis_url"))
         app.state.ai_results = (Redis.from_url(app.state.settings["redis_url"],
                                                 socket_connect_timeout=2, socket_timeout=2)
@@ -192,7 +210,15 @@ def create_app(settings=None):
                 except RuntimeError:
                     pass
         try:
-            yield
+            async with anyio.create_task_group() as tasks:
+                # Live recovery must not depend on the recorder supervisor.
+                # Restore admitted paths after a media-server restart even if
+                # recording is unavailable or its supervisor is busy.
+                tasks.start_soon(reconcile_local_cameras, app.state)
+                try:
+                    yield
+                finally:
+                    tasks.cancel_scope.cancel()
         finally:
             app.state.stream_hub.close()
             app.state.engine.dispose()
@@ -218,15 +244,40 @@ def create_app(settings=None):
         return page
 
     def validate_camera_source(state, url):
-        if not internal_test_tools and not allowed_camera_url(url, state.settings.get("camera_networks", [])):
-            raise HTTPException(400, "Use a camera IP address within the configured authorized networks")
+        if not internal_test_tools and not approvable_source(url, state.settings):
+            raise HTTPException(400, "Use a camera's literal IP address; local, control-network and system addresses are blocked")
 
     def validate_stored_camera(state, camera_id):
         row = get_rtsp_camera(state.engine, camera_id)
         for field in ("source_encrypted", "preview_source_encrypted"):
             if row and row[field]:
                 source = cipher(state.settings["session_secret"]).decrypt(row[field].encode()).decode()
-                validate_camera_source(state, source)
+                if not internal_test_tools and not stored_source_allowed(state.engine, state.settings, camera_id, source):
+                    raise HTTPException(400, "Camera source is not approved. Ask a camera administrator to add it again.")
+
+    def connect_pending_camera(state, camera_id):
+        if not state.resource_guard.snapshot()["admit_new"] or not admit_rtsp_camera(
+                state.engine, camera_id, camera_admission_limit(state.settings)):
+            return None
+        try:
+            state.stream_hub.start(camera_id)
+            return state.stream_hub.status(camera_id)
+        except RuntimeError:
+            # Keep the camera admitted. The supervisor retries the connection.
+            return "reconnecting"
+
+    async def reconcile_local_cameras(state):
+        def reconcile():
+            reconcile_sources(state.engine, state.settings, state.stream_hub,
+                              admit_new=state.resource_guard.snapshot()["admit_new"],
+                              internal_test_tools=internal_test_tools)
+
+        while True:
+            await anyio.sleep(15)
+            try:
+                await anyio.to_thread.run_sync(reconcile)
+            except SQLAlchemyError:
+                logger.warning("Local camera reconciliation unavailable; retrying")
 
     @app.exception_handler(RequestValidationError)
     async def hide_validation_input(_request, _error):
@@ -240,16 +291,15 @@ def create_app(settings=None):
 
     def require_operator(request: Request):
         try:
-            session = request.app.state.signer.loads(request.cookies.get(COOKIE, ""), max_age=8 * 3600)
-            session_id = session.get("session_id")
-            if not isinstance(session_id, str):
-                raise BadSignature("Invalid session")
-        except (BadSignature, SignatureExpired):
+            session = read_token(request.app.state.settings["session_secret"], request.cookies.get(COOKIE, ""))
+            session_id = session["jti"]
+        except InvalidTokenError:
             raise HTTPException(401, "Please sign in") from None
         user = get_user_by_session(request.app.state.engine, session_id)
-        if user is None:
+        if user is None or user["id"] != session["sub"]:
             raise HTTPException(401, "Please sign in")
         request.state.user = user
+        request.state.session_id = session_id
         return user
 
     def require_permission(permission):
@@ -263,6 +313,10 @@ def create_app(settings=None):
     def require_write_header(request: Request):
         if request.headers.get("x-vms-request") != "1":
             raise HTTPException(403, "Missing request protection header")
+
+    register_recording_policy(app, require_permission, require_write_header)
+    register_operator_workflows(app, require_permission, require_write_header)
+    register_investigation_tools(app, require_operator, require_permission, require_write_header)
 
     @app.middleware("http")
     async def security_headers(request, call_next):
@@ -291,11 +345,11 @@ def create_app(settings=None):
 
     @app.get("/api/storage", dependencies=[Depends(require_permission("storage.read"))])
     def storage_status(request: Request):
-        return recording_storage_status(request.app.state.settings)
+        return recording_storage_status(request.app.state.settings, engine=request.app.state.engine)
 
     @app.post("/api/storage/check", dependencies=[Depends(require_permission("settings.manage")), Depends(require_write_header)])
     def check_storage(request: Request):
-        return recording_storage_status(request.app.state.settings, check_write=True)
+        return recording_storage_status(request.app.state.settings, check_write=True, engine=request.app.state.engine)
 
     def ai_worker_online(state):
         if state.ai_results is None:
@@ -323,17 +377,23 @@ def create_app(settings=None):
                     raise HTTPException(503, "System metrics are temporarily unavailable") from None
                 state.metrics_sample_time = time.monotonic()
             workers = []
+            camera_capacity = None
             try:
                 with state.engine.connect() as connection:
                     workers = [dict(row) for row in connection.execute(
                         select(recorder_workers).order_by(recorder_workers.c.id)
                     ).mappings()]
+                    counts = dict(connection.execute(select(rtsp_cameras.c.status, func.count()).group_by(rtsp_cameras.c.status)).all())
+                    camera_capacity = {"running": counts.get("running", 0), "pending": counts.get("pending", 0),
+                                       "admission_limit": camera_admission_limit(state.settings),
+                                       "recorder_limit": state.settings.get("max_recorders", 16)}
             except SQLAlchemyError:
                 workers = []
             return {
                 **state.metrics_cache,
                 "resource_policy": state.resource_guard.snapshot(),
                 "recorder_workers": workers,
+                "camera_capacity": camera_capacity,
                 "ai_worker_online": ai_worker_online(state),
             }
 
@@ -401,14 +461,14 @@ def create_app(settings=None):
             if updated.rowcount != 1:
                 raise HTTPException(401, "Incorrect username or password")
             connection.execute(user_sessions.insert().values(
-                id=session_id, user_id=user["id"], created_at=now, expires_at=now + 8 * 3600
+                id=session_id, user_id=user["id"], created_at=now, expires_at=now + SESSION_SECONDS
             ))
             add_audit(connection, "login_success", target_user_id=user["id"], remote_address=address,
                       actor_user_id=user["id"])
         request.app.state.login_limiter.clear(address)
-        response.set_cookie(COOKIE, request.app.state.signer.dumps({"session_id": session_id}),
+        response.set_cookie(COOKIE, issue_token(request.app.state.settings["session_secret"], user["id"], session_id),
                             httponly=True, secure=request.app.state.settings["secure_cookie"],
-                            samesite="strict", max_age=8 * 3600)
+                            samesite="strict")
         return {"authenticated": True}
 
     @app.get("/api/auth/session", dependencies=[Depends(require_operator)])
@@ -423,15 +483,24 @@ def create_app(settings=None):
                 "ai_sample_interval_ms": config.get("ai_sample_interval_ms", 2000),
                 "streaming_mode": "mediamtx" if config.get("mediamtx_api_url") else "mjpeg"}
 
-    @app.post("/api/auth/logout", dependencies=[Depends(require_write_header), Depends(require_operator)])
+    @app.post("/api/auth/logout", dependencies=[Depends(require_write_header)])
     def logout(request: Request, response: Response):
-        user = request.state.user
-        session = request.app.state.signer.loads(request.cookies.get(COOKIE, ""), max_age=8 * 3600)
-        with request.app.state.engine.begin() as connection:
-            connection.execute(delete(user_sessions).where(user_sessions.c.id == session["session_id"]))
-            add_audit(connection, "logout", target_user_id=user["id"], remote_address=client_address(request),
-                      actor_user_id=user["id"])
-        response.delete_cookie(COOKIE)
+        try:
+            claims = read_token(request.app.state.settings["session_secret"], request.cookies.get(COOKIE, ""))
+        except InvalidTokenError:
+            claims = None
+        if claims:
+            with request.app.state.engine.begin() as connection:
+                removed = connection.execute(delete(user_sessions).where(
+                    user_sessions.c.id == claims["jti"], user_sessions.c.user_id == claims["sub"]))
+                if removed.rowcount:
+                    add_audit(connection, "logout", target_user_id=claims["sub"], remote_address=client_address(request),
+                              actor_user_id=claims["sub"])
+        # Clear the same cookie the browser stored. Secure and SameSite are part
+        # of the deletion request; mismatched flags can leave the session cookie.
+        response.delete_cookie(
+            COOKIE, httponly=True, secure=request.app.state.settings["secure_cookie"], samesite="strict",
+        )
         return {"authenticated": False}
 
     def can_manage_role(actor, target_role):
@@ -504,7 +573,13 @@ def create_app(settings=None):
         changes["updated_at"] = time.time()
         try:
             with request.app.state.engine.begin() as connection:
-                connection.execute(update(users_table).where(users_table.c.id == user_id).values(**changes))
+                # Authorize the same role that is updated, even if a concurrent
+                # administrator promotes the target after the initial read.
+                updated = connection.execute(update(users_table).where(
+                    users_table.c.id == user_id, users_table.c.role_id == target["role_id"],
+                ).values(**changes))
+                if updated.rowcount != 1:
+                    raise HTTPException(409, "Account changed; refresh and try again")
                 if changes.get("is_active") is False:
                     connection.execute(delete(user_sessions).where(user_sessions.c.user_id == user_id))
                 add_audit(connection, "user_updated", target_user_id=user_id,
@@ -524,10 +599,16 @@ def create_app(settings=None):
         if not can_manage_role(actor, target["role_id"]):
             raise HTTPException(403, "You cannot manage this administrator account")
         now = time.time()
+        password_hash = hash_password(body.password)
         with request.app.state.engine.begin() as connection:
-            connection.execute(update(users_table).where(users_table.c.id == user_id).values(
-                password_hash=hash_password(body.password), updated_at=now
+            updated = connection.execute(update(users_table).where(
+                users_table.c.id == user_id, users_table.c.role_id == target["role_id"],
+                users_table.c.password_hash == target["password_hash"],
+            ).values(
+                password_hash=password_hash, updated_at=now
             ))
+            if updated.rowcount != 1:
+                raise HTTPException(409, "Account changed; refresh and try again")
             connection.execute(delete(user_sessions).where(user_sessions.c.user_id == user_id))
             add_audit(connection, "password_reset", target_user_id=user_id,
                       remote_address=client_address(request),
@@ -658,10 +739,53 @@ def create_app(settings=None):
         physical_limit = limit - len(virtual)
         physical_offset = max(0, offset - virtual_total)
         physical = list_rtsp_cameras(engine, physical_limit, physical_offset) if physical_limit else []
+        pending_reason = None
+        if any(camera["status"] == "pending" for camera in physical):
+            pressure = request.app.state.resource_guard.snapshot()
+            cap = camera_admission_limit(request.app.state.settings)
+            with engine.connect() as connection:
+                active = connection.execute(select(func.count()).select_from(rtsp_cameras).where(
+                    rtsp_cameras.c.status == "running")).scalar_one()
+            if cap > 0 and active >= cap:
+                pending_reason = f"Configured camera limit reached ({active}/{cap}). Ask an administrator to review capacity."
+            elif not pressure["admit_new"]:
+                if pressure.get("host_telemetry_stale") or pressure.get("missing_required"):
+                    pending_reason = "Resource monitoring unavailable. Admission retries automatically when monitoring recovers."
+                else:
+                    metrics = pressure.get("metrics", {})
+                    peak = max(((key, value) for key, value in metrics.items() if value is not None),
+                               key=lambda item: item[1], default=None)
+                    pending_reason = ((f"{peak[0].upper()} usage {peak[1]:.0f}%. " if peak else "") +
+                                      "Admission paused to protect recording; retries automatically when usage falls.")
+            else:
+                pending_reason = "Resources available. Camera connection will retry automatically."
+        policies = policies_for_cameras(engine, [camera["id"] for camera in physical])
         running_ids = [camera["id"] for camera in physical if camera["status"] == "running"]
         hub = request.app.state.stream_hub
         statuses = hub.statuses(running_ids) if isinstance(hub, MediaMTXHub) else None
+        workers_online = None
+        try:
+            with engine.connect() as connection:
+                worker_rows = connection.execute(
+                    select(recorder_workers.c.status, recorder_workers.c.last_heartbeat_at)
+                ).mappings().all()
+            if worker_rows:
+                now = time.time()
+                workers_online = any(
+                    row["status"] == "running" and now - row["last_heartbeat_at"] <= 45
+                    for row in worker_rows
+                )
+        except SQLAlchemyError:
+            workers_online = None
         for camera in physical:
+            if camera["status"] == "pending":
+                camera["admission_reason"] = pending_reason
+            camera["recording_policy"] = policies[camera["id"]]
+            camera["recording_active_now"] = policy_is_active(policies[camera["id"]])
+            if camera["status"] == "running" and not camera["recording_active_now"]:
+                camera["recording_status"] = "scheduled_idle"
+            elif workers_online is False and camera["status"] == "running" and camera["recording_status"] in {"online", "online_video_only", "connecting"}:
+                camera["recording_status"] = "stopped"
             if camera["status"] == "running":
                 camera["connection_status"] = statuses[camera["id"]] if statuses is not None else hub.status(camera["id"])
         available = is_ai_available(request.app.state)
@@ -698,10 +822,80 @@ def create_app(settings=None):
         validate_camera_source(request.app.state, body.url)
         if body.preview_url:
             validate_camera_source(request.app.state, body.preview_url)
-        engine = request.app.state.engine
-        camera_id = create_rtsp_camera(engine, request.app.state.settings["session_secret"],
-                                       body.name.strip(), body.location.strip(), body.url, body.preview_url)
-        return {**public_camera(get_rtsp_camera(engine, camera_id)), "ai_enabled": False}
+        state = request.app.state
+        camera_id = create_rtsp_camera(state.engine, state.settings["session_secret"],
+                                       body.name.strip(), body.location.strip(), body.url, body.preview_url,
+                                       approved_by=request.state.user["id"])
+        connection = connect_pending_camera(state, camera_id)
+        return {**public_camera(get_rtsp_camera(state.engine, camera_id), connection), "ai_enabled": False}
+
+    @app.get("/api/cameras/{camera_id}/address", dependencies=[Depends(require_permission("camera.manage"))])
+    def camera_address(camera_id: str, request: Request):
+        state = request.app.state
+        row = get_rtsp_camera(state.engine, camera_id)
+        if not row:
+            raise HTTPException(404, "Camera not found")
+        decrypt = cipher(state.settings["session_secret"]).decrypt
+        source = urlsplit(decrypt(row["source_encrypted"].encode()).decode())
+        return {"address": source.hostname}
+
+    @app.put("/api/cameras/{camera_id}/address", dependencies=[
+        Depends(require_permission("camera.manage")), Depends(require_write_header)])
+    def change_camera_address(camera_id: str, body: CameraAddressRequest, request: Request):
+        try:
+            address = ipaddress.ip_address(body.address.strip())
+            if "%" in str(address):
+                raise ValueError
+        except ValueError:
+            raise HTTPException(400, "Enter a literal camera IP address without a port or path") from None
+        state = request.app.state
+        secret = state.settings["session_secret"]
+        codec = cipher(secret)
+        host = f"[{address}]" if address.version == 6 else str(address)
+        with state.engine.begin() as connection:
+            row = connection.execute(select(rtsp_cameras).where(rtsp_cameras.c.id == camera_id)
+                                     .with_for_update()).mappings().first()
+            if not row:
+                raise HTTPException(404, "Camera not found")
+            if row["status"] == "deleting":
+                raise HTTPException(409, "Camera removal is pending. Retry the removal first.")
+            sources = {field: urlsplit(codec.decrypt(row[field].encode()).decode())
+                       for field in ("source_encrypted", "preview_source_encrypted") if row[field]}
+            original_host = sources["source_encrypted"].hostname
+            changes = {}
+            replaced_digests = set()
+            approved_digests = set()
+            for field, source in sources.items():
+                if source.hostname != original_host:
+                    continue  # A separately hosted preview keeps its original destination and approval.
+                if (source.username or source.password or body.password) and not body.username:
+                    raise HTTPException(400, "Enter the camera login for the new address")
+                auth = f"{quote(body.username, safe='')}:{quote(body.password, safe='')}@" if body.username else ""
+                port = f":{source.port}" if source.port else ""
+                url = source._replace(netloc=f"{auth}{host}{port}").geturl()
+                validate_camera_source(state, url)
+                changes[field] = codec.encrypt(url.encode()).decode()
+                replaced_digests.add(source_digest(secret, codec.decrypt(row[field].encode()).decode()))
+                approved_digests.add(source_digest(secret, url))
+            connection.execute(delete(camera_source_approvals).where(
+                camera_source_approvals.c.camera_id == camera_id,
+                camera_source_approvals.c.source_digest.in_(replaced_digests | approved_digests)))
+            for new_digest in approved_digests:
+                connection.execute(camera_source_approvals.insert().values(camera_id=camera_id,
+                    source_digest=new_digest, approved_by=request.state.user["id"], approved_at=time.time()))
+            if row["status"] == "stopped":
+                changes["status"] = "pending"
+            connection.execute(update(rtsp_cameras).where(rtsp_cameras.c.id == camera_id).values(**changes))
+        warning = None
+        if row["status"] == "running":
+            try:
+                state.stream_hub.restart(camera_id)
+            except RuntimeError:
+                warning = "IP saved. The media server is unavailable; reconnection is pending."
+        else:
+            # The reconciler validates both sources before admitting an inactive camera.
+            warning = "Connection settings saved. The camera will connect automatically."
+        return {"address": str(address), "warning": warning}
 
     @app.get("/api/cameras/{camera_id}/stream", dependencies=[Depends(require_permission("camera.read"))])
     def camera_stream(camera_id: str, request: Request):
@@ -710,17 +904,17 @@ def create_app(settings=None):
         if not camera:
             raise HTTPException(404, "Camera not found")
         if camera["status"] != "running":
-            raise HTTPException(409, "Camera is stopped")
+            raise HTTPException(409, "Camera is not connected")
         if isinstance(request.app.state.stream_hub, MediaMTXHub):
             raise HTTPException(410, "Use the authenticated HLS live stream")
         signed_session = request.cookies.get(COOKIE, "")
 
         def session_valid():
             try:
-                session = request.app.state.signer.loads(signed_session, max_age=8 * 3600)
-                user = get_user_by_session(engine, session.get("session_id", ""))
-                return bool(user and "camera.read" in user["permissions"])
-            except (BadSignature, SignatureExpired):
+                session = read_token(request.app.state.settings["session_secret"], signed_session)
+                user = get_user_by_session(engine, session["jti"])
+                return bool(user and user["id"] == session["sub"] and "camera.read" in user["permissions"])
+            except InvalidTokenError:
                 return False
 
         return StreamingResponse(request.app.state.stream_hub.frames(camera_id, session_valid),
@@ -740,53 +934,29 @@ def create_app(settings=None):
         return {**next(camera for camera in list_cameras(request.app.state.engine) if camera["id"] == camera_id),
                 "ai_enabled": False}
 
-    @app.post("/api/cameras/{camera_id}/{action}", dependencies=[Depends(require_permission("camera.manage")), Depends(require_write_header)])
-    def camera_action(camera_id: str, action: str, request: Request):
-        if action not in {"start", "stop", "restart"}:
-            raise HTTPException(404, "Camera action not found")
-        status = "stopped" if action == "stop" else "running"
-        engine = request.app.state.engine
-        existing = get_rtsp_camera(engine, camera_id)
-        if existing:
-            if action != "stop" and existing["status"] != "running":
-                if not request.app.state.resource_guard.snapshot()["admit_new"]:
-                    raise HTTPException(503, "Resource pressure: new cameras paused; existing recordings continue", headers={"Retry-After": "10"})
-            if action != "stop":
-                validate_stored_camera(request.app.state, camera_id)
-                admission_limit = request.app.state.settings.get(
-                    "max_admitted_cameras",
-                    request.app.state.settings.get("max_recorders", 16),
-                )
-                if not admit_rtsp_camera(engine, camera_id, admission_limit):
-                    raise HTTPException(409, "Configured recording admission limit reached; existing recordings continue")
-            update_rtsp_camera(engine, camera_id, status)
-            hub = request.app.state.stream_hub
-            try:
-                if action == "stop":
-                    hub.stop(camera_id)
-                elif action == "restart":
-                    hub.restart(camera_id)
-                else:
-                    hub.start(camera_id)
-            except RuntimeError:
-                update_rtsp_camera(engine, camera_id, "stopped")
-                raise HTTPException(503, "Media server is temporarily unavailable") from None
-            return {**public_camera(get_rtsp_camera(engine, camera_id), hub.status(camera_id)),
-                    "ai_enabled": is_enabled(engine, camera_id)}
-        if not internal_test_tools or not set_camera_status(request.app.state.engine, camera_id, status):
-            raise HTTPException(404, "Camera not found")
-        camera = next(camera for camera in list_cameras(request.app.state.engine) if camera["id"] == camera_id)
-        camera["ai_enabled"] = is_enabled(request.app.state.engine, camera_id)
-        return camera
+    if internal_test_tools:
+        @app.post("/api/cameras/{camera_id}/{action}", dependencies=[Depends(require_permission("camera.manage")), Depends(require_write_header)])
+        def simulated_camera_action(camera_id: str, action: str, request: Request):
+            if action not in {"start", "stop", "restart"}:
+                raise HTTPException(404, "Camera action not found")
+            engine = request.app.state.engine
+            if not set_camera_status(engine, camera_id, "stopped" if action == "stop" else "running"):
+                raise HTTPException(404, "Camera not found")
+            camera = next(camera for camera in list_cameras(engine) if camera["id"] == camera_id)
+            camera["ai_enabled"] = is_enabled(engine, camera_id)
+            return camera
 
     @app.delete("/api/cameras/{camera_id}", dependencies=[Depends(require_permission("camera.manage")), Depends(require_write_header)])
     def remove_camera(camera_id: str, request: Request):
         state = request.app.state
-        if update_rtsp_camera(request.app.state.engine, camera_id):
+        if update_rtsp_camera(state.engine, camera_id, "deleting"):
             try:
                 state.stream_hub.stop(camera_id)
             except RuntimeError:
-                pass
+                # Retain the inactive row so failed/partial path removal can be
+                # retried; deleting it first leaves an undiscoverable live source.
+                raise HTTPException(503, "Media server is temporarily unavailable; retry camera deletion") from None
+            update_rtsp_camera(state.engine, camera_id)
             remove_camera_setting(request.app.state.engine, camera_id)
             with state.ai_sample_lock:
                 state.ai_sample_times.pop(camera_id, None)
@@ -874,7 +1044,7 @@ def create_app(settings=None):
         if camera is None:
             raise HTTPException(404, "Camera not found")
         if camera["status"] != "running" or not is_enabled(engine, camera_id):
-            raise HTTPException(409, "Start the camera and enable AI first")
+            raise HTTPException(409, "Camera connection and enabled AI are required")
         data = bytearray()
         async for chunk in request.stream():
             data.extend(chunk)
@@ -913,6 +1083,9 @@ def create_app(settings=None):
             rows = connection.execute(select(segments).where(
                 segments.c.video_id == video_id).order_by(segments.c.number)).mappings().all()
         name = "recording-" + re.sub(r"[^a-zA-Z0-9_-]", "_", video_id)
+        if format in {"mp4", "mkv"}:
+            with request.app.state.engine.begin() as connection:
+                add_audit(connection, f"video_export_requested:{video_id}:{format}", actor_user_id=request.state.user["id"])
         return recording_download(request.app.state.settings["storage"], rows, name, format)
 
     @app.get("/api/segments/{segment_id}/download", dependencies=[Depends(require_permission("recording.read"))])
@@ -923,6 +1096,9 @@ def create_app(settings=None):
         if row is None:
             raise HTTPException(404, "Segment not found")
         name = "clip-" + re.sub(r"[^a-zA-Z0-9_-]", "_", segment_id)
+        if format in {"mp4", "mkv"}:
+            with request.app.state.engine.begin() as connection:
+                add_audit(connection, f"clip_export_requested:{segment_id}:{format}", actor_user_id=request.state.user["id"])
         return recording_download(request.app.state.settings["storage"], [row], name, format)
 
     @app.get("/api/segments/{segment_id}/content", dependencies=[Depends(require_permission("recording.read"))])

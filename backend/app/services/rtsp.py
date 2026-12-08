@@ -5,6 +5,7 @@ import hashlib
 import io
 import ipaddress
 import json
+import logging
 import time
 from threading import Condition, Event, Lock, Thread
 from urllib.parse import urlsplit
@@ -13,10 +14,12 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 
 import av
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import delete, select, update, func, text
 
-from backend.app.models.recordings import rtsp_cameras
+from backend.app.models.recordings import rtsp_cameras, camera_source_approvals
+
+logger = logging.getLogger(__name__)
 
 
 def cipher(secret):
@@ -63,12 +66,14 @@ def list_rtsp_cameras(engine, limit=None, offset=0):
 
 def public_camera(row, connection_status=None):
     if connection_status is None:
-        connection_status = "stopped" if row["status"] == "stopped" else "connecting"
+        connection_status = {"pending": "waiting", "running": "connecting"}.get(row["status"], "stopped")
     recorded_at = row["last_frame_at"]
     recording_status = row["health_status"]
-    if row["status"] == "stopped":
+    if row["status"] == "pending":
+        recording_status = "waiting"
+    elif row["status"] != "running":
         recording_status = "stopped"
-    elif recording_status == "online" and (not recorded_at or time.time() - recorded_at > 30):
+    elif recording_status in {"online", "online_video_only"} and (not recorded_at or time.time() - recorded_at > 30):
         recording_status = "stale"
     return {"id": row["id"], "video_id": None, "name": row["name"],
             "recording_status": recording_status, "last_recording_frame_at": recorded_at,
@@ -78,15 +83,21 @@ def public_camera(row, connection_status=None):
             "has_substream": bool(row["preview_source_encrypted"])}
 
 
-def create_rtsp_camera(engine, secret, name, location, url, preview_url=""):
+def create_rtsp_camera(engine, secret, name, location, url, preview_url="", approved_by=None):
     camera_id = str(uuid4())
     with engine.begin() as connection:
         connection.execute(rtsp_cameras.insert().values(
-            id=camera_id, name=name, location=location, status="stopped",
+            id=camera_id, name=name, location=location, status="pending",
             source_encrypted=cipher(secret).encrypt(url.encode()).decode(),
             preview_source_encrypted=(cipher(secret).encrypt(preview_url.encode()).decode()
                                       if preview_url else None),
             created_at=time.time()))
+        if approved_by:
+            from backend.app.services.camera_sources import source_digest
+            for source in {url, preview_url} - {""}:
+                connection.execute(camera_source_approvals.insert().values(
+                    camera_id=camera_id, source_digest=source_digest(secret, source),
+                    approved_by=approved_by, approved_at=time.time()))
     return camera_id
 
 
@@ -111,17 +122,74 @@ def admit_rtsp_camera(engine, camera_id, limit):
     with engine.begin() as connection:
         if engine.dialect.name == "postgresql":
             connection.execute(text("SELECT pg_advisory_xact_lock(1867087103)"))
-        status = connection.execute(select(rtsp_cameras.c.status).where(rtsp_cameras.c.id == camera_id)).scalar_one_or_none()
-        if status == "running":
-            return True
-        if status is None:
-            return False
+        queued = update(rtsp_cameras).where(rtsp_cameras.c.id == camera_id, rtsp_cameras.c.status == "pending")
         if limit > 0:
-            count = connection.execute(select(func.count()).select_from(rtsp_cameras).where(rtsp_cameras.c.status == "running")).scalar_one()
-            if count >= limit:
-                return False
-        connection.execute(update(rtsp_cameras).where(rtsp_cameras.c.id == camera_id).values(status="running"))
-        return True
+            running_count = select(func.count()).select_from(rtsp_cameras).where(rtsp_cameras.c.status == "running")
+            queued = queued.where(running_count.scalar_subquery() < limit)
+        if connection.execute(queued.values(status="running")).rowcount == 1:
+            return True
+        return connection.execute(select(rtsp_cameras.c.status).where(
+            rtsp_cameras.c.id == camera_id)).scalar_one_or_none() == "running"
+
+
+def camera_admission_limit(settings):
+    return settings.get("max_admitted_cameras", settings.get("max_recorders", 16))
+
+
+def reconcile_sources(engine, settings, hub, *, admit_new=True, internal_test_tools=False):
+    """Retry queued admission and restore the sources of already admitted cameras."""
+    from backend.app.services.camera_sources import stored_source_allowed
+
+    eligible = ["running", "pending"] if admit_new else ["running"]
+    with engine.connect() as connection:
+        rows = connection.execute(select(rtsp_cameras).where(rtsp_cameras.c.status.in_(eligible))
+                                  .order_by(rtsp_cameras.c.created_at)).mappings().all()
+    codec = cipher(settings["session_secret"])
+    configured = hub.configured_paths() if isinstance(hub, MediaMTXHub) else None
+    retry_needed = False
+    for row in rows:
+        camera_id = row["id"]
+        sources = [row["source_encrypted"], row["preview_source_encrypted"]]
+        decrypted = []
+        try:
+            for source in sources:
+                if source:
+                    decrypted.append(codec.decrypt(source.encode()).decode())
+            allowed = internal_test_tools or all(
+                stored_source_allowed(engine, settings, camera_id, source) for source in decrypted
+            )
+        except (InvalidToken, UnicodeError):
+            allowed = False
+        try:
+            if not allowed:
+                if row["status"] == "running":
+                    hub.stop(camera_id)
+                with engine.begin() as connection:
+                    connection.execute(update(rtsp_cameras).where(
+                        rtsp_cameras.c.id == camera_id, rtsp_cameras.c.status == row["status"],
+                        rtsp_cameras.c.source_encrypted == sources[0],
+                        rtsp_cameras.c.preview_source_encrypted == sources[1],
+                    ).values(status="stopped"))
+            elif row["status"] == "running" or admit_rtsp_camera(engine, camera_id, camera_admission_limit(settings)):
+                if configured is not None:
+                    expected_paths = [(camera_id, decrypted[0])] if decrypted else []
+                    if len(decrypted) > 1:
+                        expected_paths.append((camera_id + "-preview", decrypted[1]))
+                    if expected_paths and all(
+                        configured.get(name, {}).get("source") == src for name, src in expected_paths
+                    ):
+                        continue
+                hub.start(camera_id)
+        except RuntimeError:
+            retry_needed = True
+            if isinstance(hub, MediaMTXHub):
+                try:
+                    hub.request("GET", "/v3/paths/list?itemsPerPage=1")
+                except RuntimeError:
+                    # A full media-server outage should not delay every recorder.
+                    break
+    if retry_needed:
+        logger.warning("Camera source reconciliation incomplete; retrying")
 
 
 class CameraStream:
@@ -293,18 +361,21 @@ class MediaMTXHub:
 
     def start(self, camera_id):
         row = get_rtsp_camera(self.engine, camera_id)
-        if row is None:
-            raise RuntimeError("Camera not found")
+        if row is None or row["status"] != "running":
+            return
         paths = [(camera_id, row["source_encrypted"])]
         if row["preview_source_encrypted"]:
             paths.append((camera_id + "-preview", row["preview_source_encrypted"]))
         for path_name, encrypted in paths:
-            try:
-                if self.request("GET", f"/v3/config/paths/get/{path_name}"):
-                    continue
-            except RuntimeError:
-                pass
             source = cipher(self.secret).decrypt(encrypted.encode()).decode()
+            try:
+                current = self.request("GET", f"/v3/config/paths/get/{path_name}")
+            except RuntimeError:
+                current = None
+            if current:
+                if current.get("source") != source:
+                    self.request("PATCH", f"/v3/config/paths/patch/{path_name}", {"source": source})
+                continue
             self.request("POST", f"/v3/config/paths/add/{path_name}", {
                 "source": source, "rtspTransport": "tcp", "sourceOnDemand": False,
             })
@@ -324,9 +395,18 @@ class MediaMTXHub:
         except RuntimeError:
             return "offline"
 
+    def configured_paths(self):
+        try:
+            paths = self.request("GET", "/v3/config/paths/list?itemsPerPage=1000")
+        except RuntimeError:
+            return None
+        if not isinstance(paths, dict) or not isinstance(paths.get("items"), list):
+            return None
+        return {item["name"]: item for item in paths["items"] if isinstance(item, dict) and "name" in item}
+
     def statuses(self, camera_ids):
         try:
-            paths = self.request("GET", "/v3/paths/list?itemsPerPage=500")
+            paths = self.request("GET", "/v3/paths/list?itemsPerPage=1000")
         except RuntimeError:
             return {camera_id: "offline" for camera_id in camera_ids}
         ready = {item["name"]: item.get("ready", False) for item in paths.get("items", [])}

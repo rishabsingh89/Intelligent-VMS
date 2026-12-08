@@ -6,6 +6,8 @@ from sqlalchemy import create_engine, pool
 from backend.app.core.config import load_settings
 from backend.app.models.recordings import metadata
 from backend.app.models import users  # Register auth tables with metadata.
+from backend.app.models import recording_policy  # Register recording policies.
+from backend.app.models import operator_workflows  # Register layouts and bookmarks.
 
 
 target_metadata = metadata
